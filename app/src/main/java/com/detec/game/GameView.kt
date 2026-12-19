@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LightingColorFilter
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -22,12 +23,15 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
  * The street. Everything is drawn at "game pixel" resolution (600 px tall) into a small
  * bitmap, then blown up to the screen without smoothing so it stays crisp pixel art.
- * Bottom up: road, sidewalk, buildings, sky. Tap or drag to walk the detective.
+ * Bottom up: road, sidewalk, buildings, sky.
+ *
+ * Tap the sidewalk to walk there. Tap a door to walk to it and go inside; tap again to come out.
  */
 class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     @Volatile private var running = false
@@ -41,21 +45,38 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
 
     private val near = load("near.png")
+    private val front = load("front.png")
     private val far = load("far.png")
     private val sheet = load("detective.png")
+    private val pedSheet = load("pedestrians.png")
     private val carBmp = load("car.png")
     private val scene = JSONObject(context.assets.open("scene.json").bufferedReader().readText())
     private val worldW = scene.getInt("world_w")
     private val worldH = scene.getInt("height")
     private val feetY = scene.getInt("feet_y")
     private val walkTop = scene.getInt("walk_top")
+    private val curbTop = scene.getInt("curb_top")
     private val spriteW = scene.getInt("sprite_w")
     private val spriteH = scene.getInt("sprite_h")
+    private val backFrame = scene.getInt("back_frame")
+    private val pedW = scene.getInt("ped_w")
+    private val pedH = scene.getInt("ped_h")
+    private val pedLooks = scene.getInt("ped_looks")
     private val carBottom = scene.getInt("car_bottom_y")
     private val manholeY = scene.getInt("manhole_y")
     private val manholes = scene.getJSONArray("manholes").let { a -> IntArray(a.length()) { a.getInt(it) } }
     private val signs = scene.getJSONArray("signs").let { a ->
         List(a.length()) { i -> a.getJSONArray(i).let { Rect(it.getInt(0), it.getInt(1), it.getInt(0) + it.getInt(2), it.getInt(1) + it.getInt(3)) } }
+    }
+    private class Door(val rect: Rect, val light: Int)
+    private val doors = scene.getJSONArray("doors").let { a ->
+        List(a.length()) { i ->
+            val d = a.getJSONObject(i)
+            val col = d.getJSONArray("color")
+            val lit = d.getBoolean("lit")
+            Door(Rect(d.getInt("x"), d.getInt("y"), d.getInt("x") + d.getInt("w"), d.getInt("y") + d.getInt("h")),
+                if (lit) Color.rgb(col.getInt(0), col.getInt(1), col.getInt(2)) else Color.rgb(255, 190, 120))
+        }
     }
     private val signOffUntil = FloatArray(signs.size)
 
@@ -65,14 +86,21 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private var viewW = 270
     private var viewH = 600
     private var lastZoom = -1f
+    private var lastScreen = 0L
     private val pixelPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false; isDither = false }
+    private val spritePaint = Paint().apply { isFilterBitmap = false }
     private val solid = Paint().apply { isAntiAlias = false }
+    private val outline = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 1f; isAntiAlias = false }
     private val glow = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
     private val vignettePaint = Paint()
     private val hud = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.GREEN; typeface = Typeface.MONOSPACE }
+    private val caption = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(255, 226, 244); typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+    }
     private val touchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(140, 80, 200, 255) }
 
-    // ---------- state ----------
+    // ---------- detective ----------
     private var time = 0f
     private var camX = 0f
     private var detX = 120f
@@ -81,9 +109,21 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private var walkDist = 0f
     private var moving = false
 
-    private var carX = Float.NaN
-    private var carTimer = 4f
+    /** Going in and out of doors. */
+    private enum class DoorState { NONE, WALKING, OPENING, ENTERING, CLOSING, INSIDE, OPENING_OUT, EXITING, CLOSING_OUT }
+    private var doorState = DoorState.NONE
+    private var doorT = 0f
+    private var activeDoor = -1
+    private val OPEN_TIME = 0.45f
+    private val STEP_TIME = 1.2f
 
+    // ---------- traffic ----------
+    private class Car(var x: Float, val lane: Int, val speed: Float)
+    private class Ped(var x: Float, val feet: Float, val dir: Int, val speed: Float, val look: Int, var dist: Float = 0f)
+    private val cars = ArrayList<Car>()
+    private val peds = ArrayList<Ped>()
+
+    // ---------- weather ----------
     private class Drop(var x: Float, var y: Float, var len: Int, var speed: Float, var groundY: Float, var a: Float)
     private class Puff(var x: Float, var y: Float, var r: Float, var life: Float, var age: Float = 0f)
     private val drops = ArrayList<Drop>()
@@ -92,8 +132,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private val rnd = Random(7)
 
     private val touches = HashMap<Int, Pair<Float, Float>>()
+    @Volatile private var pendingTap: FloatArray? = null
+    @Volatile private var dragX = Float.NaN
     private var fps = 0f
-    private var screenScale = 1f
+    @Volatile private var screenScale = 1f
+    private var camYv = 0f
 
     init { holder.addCallback(this) }
 
@@ -119,6 +162,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             val c = holder.lockCanvas() ?: continue
             try {
                 ensureBuffer(c.width, c.height)
+                handleInput()
                 update(realDt.coerceAtMost(0.1f) * DebugVars.timeScale.value)
                 render(c)
             } finally { holder.unlockCanvasAndPost(c) }
@@ -127,11 +171,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
     private fun ensureBuffer(sw: Int, sh: Int) {
         val z = DebugVars.zoom.value
-        if (z == lastZoom && buf != null) return
-        lastZoom = z
+        val key = sw.toLong() shl 32 or sh.toLong()
+        if (z == lastZoom && key == lastScreen && buf != null) return
+        lastZoom = z; lastScreen = key
         viewH = (worldH / z).roundToInt()
         viewW = max(1, (sw.toFloat() * viewH / sh).roundToInt())
         screenScale = sw.toFloat() / viewW
+        camYv = (worldH - viewH).toFloat()
         buf?.recycle()
         buf = Bitmap.createBitmap(viewW, viewH, Bitmap.Config.ARGB_8888).also { bc = Canvas(it) }
         vignettePaint.shader = RadialGradient(viewW / 2f, viewH * 0.55f, max(viewW, viewH) * 0.75f,
@@ -140,52 +186,146 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         drops.clear()
     }
 
+    // ---------------------------------------------------------------- input
+    private fun doorAt(wx: Float, wy: Float): Int {
+        for ((i, d) in doors.withIndex()) {
+            val r = d.rect
+            if (wx >= r.left - 6 && wx <= r.right + 6 && wy >= r.top - 8 && wy <= walkTop + 16) return i
+        }
+        return -1
+    }
+
+    private fun handleInput() {
+        val tap = pendingTap
+        if (tap != null) {
+            pendingTap = null
+            val wx = camX + tap[0] / screenScale
+            val wy = camYv + tap[1] / screenScale
+            when (doorState) {
+                DoorState.NONE, DoorState.WALKING -> {
+                    val d = doorAt(wx, wy)
+                    if (d >= 0) {
+                        activeDoor = d
+                        targetX = doors[d].rect.exactCenterX()
+                        doorState = DoorState.WALKING
+                    } else {
+                        doorState = DoorState.NONE
+                        targetX = wx.coerceIn(12f, worldW - 12f)
+                    }
+                }
+                DoorState.INSIDE -> { doorState = DoorState.OPENING_OUT; doorT = 0f }
+                else -> Unit
+            }
+        }
+        val dx = dragX
+        if (!dx.isNaN() && doorState == DoorState.NONE) targetX = (camX + dx / screenScale).coerceIn(12f, worldW - 12f)
+    }
+
     // ---------------------------------------------------------------- update
     private fun update(dt: Float) {
         time += dt
-        // detective walks toward the target
-        val dx = targetX - detX
-        moving = abs(dx) > 1.5f
-        if (moving) {
-            val step = min(abs(dx), DebugVars.walkSpeed.value * dt)
-            detX += step * Math.signum(dx)
-            walkDist += step
-            facingRight = dx > 0
-        }
-        detX = detX.coerceIn(12f, worldW - 12f)
-        // camera follows, clamped to the street
+        updateDetective(dt)
         val want = (detX - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat()))
         camX += (want - camX) * min(1f, dt * 4f)
+        updateTraffic(dt)
+        updateWeather(dt)
+        if (DebugVars.neonFlicker.value) for (i in signs.indices) {
+            if (time > signOffUntil[i] && rnd.nextFloat() < dt * 0.15f) signOffUntil[i] = time + 0.04f + rnd.nextFloat() * 0.25f
+        }
+    }
 
-        // traffic: a car crosses right to left now and then
-        if (DebugVars.traffic.value) {
-            if (carX.isNaN()) {
-                carTimer -= dt
-                if (carTimer <= 0f) carX = camX + viewW + 40f
-            } else {
-                carX -= 95f * dt
-                if (carX + carBmp.width < camX - 120f) { carX = Float.NaN; carTimer = DebugVars.carEvery.value }
+    private fun updateDetective(dt: Float) {
+        when (doorState) {
+            DoorState.NONE, DoorState.WALKING -> {
+                val dx = targetX - detX
+                moving = abs(dx) > 1.5f
+                if (moving) {
+                    val step = min(abs(dx), DebugVars.walkSpeed.value * dt)
+                    detX += step * Math.signum(dx)
+                    walkDist += step
+                    facingRight = dx > 0
+                } else if (doorState == DoorState.WALKING) {
+                    detX = targetX
+                    doorState = DoorState.OPENING; doorT = 0f
+                }
+                detX = detX.coerceIn(12f, worldW - 12f)
             }
-        } else carX = Float.NaN
+            DoorState.INSIDE -> Unit
+            else -> {
+                moving = false
+                doorT += dt
+                val len = if (doorState == DoorState.ENTERING || doorState == DoorState.EXITING) STEP_TIME else OPEN_TIME
+                if (doorT >= len) {
+                    doorT = 0f
+                    doorState = when (doorState) {
+                        DoorState.OPENING -> DoorState.ENTERING
+                        DoorState.ENTERING -> DoorState.CLOSING
+                        DoorState.CLOSING -> DoorState.INSIDE
+                        DoorState.OPENING_OUT -> DoorState.EXITING
+                        DoorState.EXITING -> DoorState.CLOSING_OUT
+                        else -> { activeDoor = -1; DoorState.NONE }
+                    }
+                }
+            }
+        }
+    }
 
-        // rain
-        val camY = (worldH - viewH).toFloat()
-        val want2 = (DebugVars.rain.value * 380 * (viewW * viewH) / (270f * 600f)).toInt()
-        while (drops.size < want2) drops += newDrop(camY, true)
-        while (drops.size > want2) drops.removeAt(drops.size - 1)
+    /** How far the active door is open, 0..1. */
+    private fun doorOpen(): Float = when (doorState) {
+        DoorState.OPENING, DoorState.OPENING_OUT -> smooth(doorT / OPEN_TIME)
+        DoorState.ENTERING, DoorState.EXITING -> 1f
+        DoorState.CLOSING, DoorState.CLOSING_OUT -> 1f - smooth(doorT / OPEN_TIME)
+        else -> 0f
+    }
+
+    private fun smooth(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+
+    private fun updateTraffic(dt: Float) {
+        // cars: near lane drives left, far lane drives right
+        if (rnd.nextFloat() < dt * DebugVars.carsPerMin.value / 60f && cars.size < 6) {
+            val lane = rnd.nextInt(2)
+            val sp = DebugVars.carSpeed.value * (0.8f + rnd.nextFloat() * 0.4f)
+            val x = if (lane == 0) camX + viewW + 30f + rnd.nextFloat() * 60f else camX - carBmp.width - 30f - rnd.nextFloat() * 60f
+            if (cars.none { it.lane == lane && abs(it.x - x) < carBmp.width + 30 }) cars += Car(x, lane, sp)
+        }
+        val ci = cars.iterator()
+        while (ci.hasNext()) {
+            val c = ci.next()
+            c.x += if (c.lane == 0) -c.speed * dt else c.speed * dt
+            if (c.x < camX - carBmp.width - 200f || c.x > camX + viewW + 200f) ci.remove()
+        }
+        // pedestrians: walk across the sidewalk at different depths
+        if (rnd.nextFloat() < dt * DebugVars.pedsPerMin.value / 60f && peds.size < 14) {
+            val dir = if (rnd.nextBoolean()) 1 else -1
+            val x = if (dir > 0) camX - 30f - rnd.nextFloat() * 40f else camX + viewW + 30f + rnd.nextFloat() * 40f
+            val feet = walkTop + 18f + rnd.nextFloat() * (curbTop - walkTop - 22f)
+            peds += Ped(x, feet, dir, 22f + rnd.nextFloat() * 18f, rnd.nextInt(pedLooks))
+        }
+        val pi = peds.iterator()
+        while (pi.hasNext()) {
+            val p = pi.next()
+            val step = p.speed * dt
+            p.x += p.dir * step; p.dist += step
+            if (p.x < camX - 160f || p.x > camX + viewW + 160f || p.x < -60f || p.x > worldW + 60f) pi.remove()
+        }
+    }
+
+    private fun updateWeather(dt: Float) {
+        val camY = camYv
+        val want = (DebugVars.rain.value * 380 * (viewW * viewH) / (270f * 600f)).toInt()
+        while (drops.size < want) drops += newDrop(camY, true)
+        while (drops.size > want) drops.removeAt(drops.size - 1)
         val slant = DebugVars.rainAngle.value
         for (d in drops) {
             d.y += d.speed * dt
             d.x += d.speed * slant * dt
             if (d.y >= d.groundY) {
-                if (d.groundY - camY > walkTop - 2 && rnd.nextFloat() < 0.5f) splashes += floatArrayOf(d.x, d.groundY, 0f)
+                if (d.groundY + camY > walkTop - 2 && rnd.nextFloat() < 0.5f) splashes += floatArrayOf(d.x, d.groundY, 0f)
                 val n = newDrop(camY, false); d.x = n.x; d.y = n.y; d.len = n.len; d.speed = n.speed; d.groundY = n.groundY; d.a = n.a
             }
             if (d.x < -10) d.x += viewW + 20 else if (d.x > viewW + 10) d.x -= viewW + 20
         }
         splashes.removeAll { it[2] += dt; it[2] > 0.12f }
-
-        // steam from manholes
         if (DebugVars.steam.value) {
             for (mx in manholes) if (rnd.nextFloat() < dt * 14f)
                 puffs += Puff(mx + rnd.nextFloat() * 20f - 10f, manholeY.toFloat(), 2f + rnd.nextFloat() * 2f, 2.5f + rnd.nextFloat() * 2f)
@@ -195,19 +335,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             val p = it.next()
             p.age += dt
             p.y -= (16f + p.r) * dt
-            p.x += (kotlin.math.sin(time * 1.3f + p.y * 0.05f) * 6f + 3f) * dt
+            p.x += (sin(time * 1.3f + p.y * 0.05f) * 6f + 3f) * dt
             p.r += 3.5f * dt
             if (p.age > p.life) it.remove()
-        }
-
-        // neon: mostly on, sometimes stutters
-        if (DebugVars.neonFlicker.value) for (i in signs.indices) {
-            if (time > signOffUntil[i] && rnd.nextFloat() < dt * 0.15f) signOffUntil[i] = time + 0.04f + rnd.nextFloat() * 0.25f
         }
     }
 
     private fun newDrop(camY: Float, anywhere: Boolean): Drop {
-        // ground: where the drop lands, in view coords (sidewalk/road), or "behind" (falls past buildings)
         val ground = if (rnd.nextFloat() < 0.6f) (walkTop - camY) + rnd.nextFloat() * (worldH - walkTop)
                      else rnd.nextFloat() * viewH
         val near = rnd.nextFloat()
@@ -224,14 +358,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     // ---------------------------------------------------------------- render
     private val src = Rect()
     private val dst = Rect()
-    private val dstF = RectF()
+    private val tmpF = RectF()
 
     private fun render(screen: Canvas) {
         val b = buf ?: return
         val c = bc ?: return
-        val camY = (worldH - viewH).toFloat()
         val cx = camX.roundToInt()
-        val oy = -camY
+        val oy = -camYv
         c.drawColor(Color.rgb(10, 6, 20))
 
         // sky + far skyline (parallax)
@@ -242,10 +375,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             var x = -(cx % far.width).toFloat()
             while (x < viewW) { c.drawBitmap(far, x, oy, pixelPaint); x += far.width }
         }
-        // the street
         c.drawBitmap(near, -cx.toFloat(), oy, pixelPaint)
 
-        // neon signs that are flickering off
         if (DebugVars.neonFlicker.value) {
             solid.color = Color.argb(215, 14, 12, 18)
             for (i in signs.indices) if (time < signOffUntil[i]) {
@@ -254,7 +385,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             }
         }
 
-        // steam (behind the detective, in front of the street)
+        drawDoors(c, cx, oy)
+
         for (p in puffs) {
             val k = 1f - p.age / p.life
             solid.color = Color.argb((38 * k * min(1f, p.age * 3f)).toInt(), 225, 200, 235)
@@ -263,35 +395,182 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 (p.x + r - cx).roundToInt().toFloat(), (p.y + r + oy).roundToInt().toFloat(), solid)
         }
 
-        // detective: shadow, then the solid sprite
-        val px = (detX - cx).roundToInt()
-        val py = (feetY + oy).roundToInt()
-        solid.color = Color.argb(110, 0, 0, 0)
-        c.drawOval(RectF(px - 11f, py - 1f, px + 11f, py + 3f), solid)
-        val frame = if (moving) 2 + ((walkDist / 7f).toInt() % 6) else ((time / 0.9f).toInt() % 2)
-        src.set(frame * spriteW, 0, (frame + 1) * spriteW, spriteH)
-        val top = py - (spriteH - 2)
-        dst.set(px - spriteW / 2, top, px + spriteW / 2, top + spriteH)
-        if (!facingRight && moving) {
-            c.save(); c.scale(-1f, 1f, px.toFloat(), 0f)
-            c.drawBitmap(sheet, src, dst, pixelPaint)
-            c.restore()
-        } else c.drawBitmap(sheet, src, dst, pixelPaint)
-
-        // car + headlight
-        if (!carX.isNaN()) {
-            val x = (carX - cx).roundToInt().toFloat()
-            val y = carBottom + oy - carBmp.height
-            c.drawBitmap(carBmp, x, y, pixelPaint)
-            val hy = y + carBmp.height - 21
-            glow.shader = RadialGradient(x - 30f, hy, 70f, Color.argb(120, 255, 240, 200), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            c.drawOval(x - 110f, hy - 14f, x + 4f, hy + 20f, glow)
-            glow.shader = RadialGradient(x + carBmp.width, hy, 26f, Color.argb(110, 255, 30, 40), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            c.drawCircle(x + carBmp.width, hy, 26f, glow)
-            glow.shader = null
+        // people, back to front by where their feet are
+        val detFeet = detectiveFeet()
+        var detDrawn = false
+        val sorted = peds.sortedBy { it.feet }
+        for (p in sorted) {
+            if (!detDrawn && p.feet > detFeet) { drawDetective(c, cx, oy); detDrawn = true }
+            drawPed(c, p, cx, oy)
         }
+        if (!detDrawn) drawDetective(c, cx, oy)
 
-        // rain catches the light behind it
+        // lamp posts and kerb props stand in front of everyone on the sidewalk
+        c.drawBitmap(front, -cx.toFloat(), oy, pixelPaint)
+
+        for (car in cars.sortedBy { it.lane == 0 }) drawCar(c, car, cx, oy)
+
+        drawRain(c, b)
+        if (DebugVars.vignette.value) c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), vignettePaint)
+
+        dst.set(0, 0, screen.width, screen.height)
+        screen.drawBitmap(b, null, dst, pixelPaint)
+
+        if (doorState == DoorState.INSIDE) {
+            caption.textSize = screen.height / 34f
+            caption.setShadowLayer(screen.height / 80f, 0f, 0f, Color.rgb(255, 42, 160))
+            screen.drawText("Inside.", screen.width / 2f, screen.height * 0.30f, caption)
+            caption.textSize = screen.height / 60f
+            caption.setShadowLayer(0f, 0f, 0f, 0)
+            screen.drawText("Rooms come later. Tap to step back out.", screen.width / 2f, screen.height * 0.30f + screen.height / 28f, caption)
+        }
+        if (DebugVars.showTouches.value) synchronized(touches) {
+            for ((x, y) in touches.values) screen.drawCircle(x, y, screen.height / 30f, touchPaint)
+        }
+        if (DebugVars.showFps.value) {
+            hud.textSize = screen.height / 60f
+            screen.drawText("FPS %.0f  x%.1f  v%s  x=%d  %s".format(fps, DebugVars.timeScale.value, BuildConfig.VERSION_NAME,
+                detX.toInt(), doorState.name.lowercase()), 16f, screen.height - hud.textSize, hud)
+        }
+    }
+
+    private fun drawDoors(c: Canvas, cx: Int, oy: Float) {
+        val open = doorOpen()
+        for ((i, d) in doors.withIndex()) {
+            val r = d.rect
+            val left = (r.left - cx).toFloat()
+            if (left > viewW || left + r.width() < 0) continue
+            if (i == activeDoor && (open > 0f || doorState == DoorState.ENTERING || doorState == DoorState.EXITING)) {
+                // warm room light behind the door, and its spill across the wet sidewalk
+                solid.color = Color.rgb(Color.red(d.light) / 4, Color.green(d.light) / 5, Color.blue(d.light) / 5)
+                c.drawRect(left, r.top + oy, left + r.width(), r.bottom + oy, solid)
+                solid.color = Color.argb(150, Color.red(d.light), Color.green(d.light), Color.blue(d.light))
+                c.drawRect(left + 2, r.top + oy + 2, left + r.width() - 2, r.top + oy + 6, solid)
+                glow.shader = RadialGradient(left + r.width() / 2f, r.bottom + oy, 46f,
+                    Color.argb((110 * open).toInt(), Color.red(d.light), Color.green(d.light), Color.blue(d.light)),
+                    Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                c.drawOval(left - 30f, r.bottom + oy - 14f, left + r.width() + 30f, r.bottom + oy + 40f, glow)
+                glow.shader = null
+                // the door itself swings open on its left hinge
+                val w = (r.width() * (1f - open * 0.82f)).roundToInt().coerceAtLeast(1)
+                src.set(r.left, r.top, r.right, r.bottom)
+                dst.set(left.toInt(), (r.top + oy).toInt(), left.toInt() + w, (r.bottom + oy).toInt())
+                spritePaint.colorFilter = LightingColorFilter(0xB0B0B0.toInt(), 0)
+                c.drawBitmap(near, src, dst, spritePaint)
+                spritePaint.colorFilter = null
+            } else if (doorState == DoorState.NONE && abs(r.exactCenterX() - detX) < 40f) {
+                // a soft pulse on doors within reach, so players know they can be used
+                val a = (60 + 50 * sin(time * 4f)).toInt()
+                outline.color = Color.argb(a, 42, 224, 255)
+                c.drawRect(left - 1, r.top + oy - 1, left + r.width(), r.bottom + oy, outline)
+            }
+            if (DebugVars.showDoors.value) {
+                outline.color = Color.argb(200, 255, 220, 0)
+                c.drawRect(left - 6, r.top + oy - 8, left + r.width() + 6, walkTop + oy + 16, outline)
+            }
+        }
+    }
+
+    private fun detectiveFeet(): Float = when (doorState) {
+        DoorState.ENTERING -> feetY - (feetY - walkTop + 4) * smooth(doorT / STEP_TIME)
+        DoorState.EXITING -> walkTop - 4 + (feetY - walkTop + 4) * smooth(doorT / STEP_TIME)
+        DoorState.CLOSING, DoorState.INSIDE, DoorState.OPENING_OUT -> -1f
+        else -> feetY.toFloat()
+    }
+
+    private fun drawDetective(c: Canvas, cx: Int, oy: Float) {
+        val feet = detectiveFeet()
+        if (feet < 0f) return                     // inside the building
+        val px = (detX - cx).roundToInt()
+        val py = (feet + oy).roundToInt()
+        val stepping = doorState == DoorState.ENTERING || doorState == DoorState.EXITING
+        val p = if (stepping) smooth(doorT / STEP_TIME) else 0f
+        val scale = when (doorState) {
+            DoorState.ENTERING -> 1f - 0.1f * p
+            DoorState.EXITING -> 0.9f + 0.1f * p
+            else -> 1f
+        }
+        val inDoorway = stepping && feet < walkTop + 6
+        if (!inDoorway) {
+            solid.color = Color.argb(110, 0, 0, 0)
+            tmpF.set(px - 11f, py - 1f, px + 11f, py + 3f)
+            c.drawOval(tmpF, solid)
+        }
+        val frame = when {
+            doorState == DoorState.ENTERING -> backFrame + ((doorT / 0.2f).toInt() % 2)
+            doorState == DoorState.EXITING -> (doorT / 0.3f).toInt() % 2
+            moving -> 2 + ((walkDist / 7f).toInt() % 6)
+            else -> (time / 0.9f).toInt() % 2
+        }
+        src.set(frame * spriteW, 0, (frame + 1) * spriteW, spriteH)
+        val w = (spriteW * scale).roundToInt()
+        val h = (spriteH * scale).roundToInt()
+        val top = py - (h - (2 * scale).roundToInt())
+        dst.set(px - w / 2, top, px - w / 2 + w, top + h)
+        c.save()
+        if (inDoorway) {
+            // once he's over the threshold only the doorway shows him, and the room's dark swallows him
+            val r = doors[activeDoor].rect
+            c.clipRect((r.left - cx).toFloat(), r.top + oy, (r.right - cx).toFloat(), r.bottom + oy)
+            val k = if (doorState == DoorState.ENTERING) 1f - 0.65f * ((p - 0.6f) / 0.4f).coerceIn(0f, 1f)
+                    else 0.35f + 0.65f * (p / 0.4f).coerceIn(0f, 1f)
+            val v = (255 * k).toInt().coerceIn(0, 255)
+            spritePaint.colorFilter = LightingColorFilter(Color.rgb(v, v, v), 0)
+        }
+        if (!facingRight && moving) c.scale(-1f, 1f, px.toFloat(), 0f)
+        c.drawBitmap(sheet, src, dst, spritePaint)
+        spritePaint.colorFilter = null
+        c.restore()
+    }
+
+    private fun drawPed(c: Canvas, p: Ped, cx: Int, oy: Float) {
+        val px = (p.x - cx).roundToInt()
+        if (px < -pedW || px > viewW + pedW) return
+        val py = (p.feet + oy).roundToInt()
+        solid.color = Color.argb(90, 0, 0, 0)
+        tmpF.set(px - 9f, py - 1f, px + 9f, py + 2f)
+        c.drawOval(tmpF, solid)
+        val frame = (p.dist / 6f).toInt() % 6
+        src.set(frame * pedW, p.look * pedH, (frame + 1) * pedW, (p.look + 1) * pedH)
+        val top = py - (pedH - 2)
+        dst.set(px - pedW / 2, top, px + pedW / 2, top + pedH)
+        if (p.dir < 0) { c.save(); c.scale(-1f, 1f, px.toFloat(), 0f) }
+        c.drawBitmap(pedSheet, src, dst, spritePaint)
+        if (p.dir < 0) c.restore()
+    }
+
+    private fun drawCar(c: Canvas, car: Car, cx: Int, oy: Float) {
+        val x = (car.x - cx).roundToInt().toFloat()
+        if (x > viewW + 140 || x + carBmp.width < -140) return
+        val bottom = if (car.lane == 0) carBottom else carBottom - 34
+        val y = bottom + oy - carBmp.height
+        val hy = y + carBmp.height - 21
+        if (car.lane == 0) {
+            c.drawBitmap(carBmp, x, y, pixelPaint)
+            headlight(c, x, hy, -1)
+            tail(c, x + carBmp.width, hy)
+        } else {
+            c.save(); c.scale(-1f, 1f, x + carBmp.width / 2f, 0f)
+            c.drawBitmap(carBmp, x, y, pixelPaint)
+            c.restore()
+            headlight(c, x + carBmp.width, hy, 1)
+            tail(c, x, hy)
+        }
+    }
+
+    private fun headlight(c: Canvas, x: Float, y: Float, dir: Int) {
+        glow.shader = RadialGradient(x + dir * 30f, y, 70f, Color.argb(120, 255, 240, 200), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        if (dir < 0) c.drawOval(x - 110f, y - 14f, x + 4f, y + 20f, glow) else c.drawOval(x - 4f, y - 14f, x + 110f, y + 20f, glow)
+        glow.shader = null
+    }
+
+    private fun tail(c: Canvas, x: Float, y: Float) {
+        glow.shader = RadialGradient(x, y, 26f, Color.argb(110, 255, 30, 40), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        c.drawCircle(x, y, 26f, glow)
+        glow.shader = null
+    }
+
+    private fun drawRain(c: Canvas, b: Bitmap) {
         solid.strokeWidth = 1f
         val slant = DebugVars.rainAngle.value
         for (d in drops) {
@@ -316,22 +595,35 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             c.drawRect(x - 1, y, x, y + 1, solid); c.drawRect(x + 1, y, x + 2, y + 1, solid)
             c.drawRect(x, y - 1, x + 1, y, solid)
         }
-
-        if (DebugVars.vignette.value) c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), vignettePaint)
-
-        // blow it up to the screen
-        dst.set(0, 0, screen.width, screen.height)
-        screen.drawBitmap(b, null, dst, pixelPaint)
-
-        if (DebugVars.showTouches.value) synchronized(touches) {
-            for ((x, y) in touches.values) screen.drawCircle(x, y, screen.height / 30f, touchPaint)
-        }
-        if (DebugVars.showFps.value) {
-            hud.textSize = screen.height / 60f
-            screen.drawText("FPS %.0f  x%.1f  v%s  x=%d".format(fps, DebugVars.timeScale.value, BuildConfig.VERSION_NAME, detX.toInt()),
-                16f, hud.textSize + 12f, hud)
-        }
     }
+
+    /** Renders a frame off-screen (used by tests and previews): simulate [seconds], optionally tapping first. */
+    fun snapshot(w: Int, h: Int, seconds: Float, tapAt: FloatArray? = null, dt: Float = 1f / 30f): Bitmap {
+        ensureBuffer(w, h)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        if (tapAt != null) pendingTap = tapAt
+        var t = 0f
+        while (t < seconds) { handleInput(); update(dt); t += dt }
+        render(Canvas(out))
+        return out
+    }
+
+    /** Tap in screen pixels, as if the player touched there. */
+    fun tap(x: Float, y: Float) { pendingTap = floatArrayOf(x, y) }
+
+    /** Screen position of a door's centre, for tests. */
+    fun doorScreenPos(i: Int): FloatArray {
+        val r = doors[i].rect
+        return floatArrayOf((r.exactCenterX() - camX) * screenScale, (r.exactCenterY() - camYv) * screenScale)
+    }
+
+    val doorStateName: String get() = doorState.name
+
+    // ---------------------------------------------------------------- touch
+    private var downX = 0f
+    private var downY = 0f
+    private var downTime = 0L
+    private var dragging = false
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         synchronized(touches) {
@@ -342,8 +634,19 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touches.clear()
             }
         }
-        if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE) {
-            targetX = (camX + e.x / screenScale).coerceIn(12f, worldW - 12f)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; downTime = e.eventTime; dragging = false }
+            MotionEvent.ACTION_MOVE -> {
+                if (dragging || abs(e.x - downX) + abs(e.y - downY) > 24f || e.eventTime - downTime > 250) {
+                    dragging = true; dragX = e.x
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                // a quick tap is a command (walk here / use that door); a hold-and-drag steers him
+                if (!dragging) pendingTap = floatArrayOf(e.x, e.y)
+                dragX = Float.NaN; dragging = false
+            }
+            MotionEvent.ACTION_CANCEL -> { dragX = Float.NaN; dragging = false }
         }
         return true
     }

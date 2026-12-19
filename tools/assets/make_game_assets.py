@@ -56,7 +56,8 @@ def render_near(seed):
     P = palette()
     lamps = list(range(60, WORLD_W, 175))
     manholes = [190, 520, 880]
-    cfg = dict(THEME, drains=[30, 330, 700, 980], manholes=manholes)
+    cfg = dict(THEME, drains=[30, 330, 700, 980], manholes=manholes, lamp_base=m.CURB_TOP + 1,
+               gf_h=100, door_w=30)   # doors big enough for the characters
     m.paint_sky(cv, cfg, P)
     m.paint_far_city(cv, cfg, P)
     cv.occ[:] = False                      # from here on, everything belongs to the near layer
@@ -86,21 +87,26 @@ def render_near(seed):
             if sx + 10 <= WORLD_W:
                 signs.append([int(sx), int(sy), 10, int(h)])
     m.paint_street(cv, cfg, P)
+    before = np.concatenate([cv.alb, cv.emi], axis=2).copy()
     for lx in lamps:
         m.street_lamp(cv, lx, P, cfg)
     for k, px in enumerate(range(120, WORLD_W - 20, 140)):
         px += int(rng.integers(-20, 20))
         if all(abs(px - lx) > 14 for lx in lamps):
             (m.hydrant if k % 3 == 0 else m.trash_can)(cv, px)
+    # lamp posts and kerb props are drawn again in front of the people walking by
+    front_mask = np.abs(np.concatenate([cv.alb, cv.emi], axis=2) - before).max(axis=2) > 0.5
     img = m.compose(cv, cfg, P)
     img = m.post(img, cfg, P, rng)
+    front = np.dstack([img, (front_mask * 255).astype(np.uint8)])[:, :WORLD_W]
     alpha = cv.occ.copy()
     alpha[m.WALK_TOP - 2:] = True
     # keep the thin bloom halo around near things so edges don't look cut out
     rgba = np.dstack([img, (alpha * 255).astype(np.uint8)])[:, :WORLD_W]
     meta = dict(world_w=WORLD_W, height=H, walk_top=m.WALK_TOP, curb_top=m.CURB_TOP, road_top=m.ROAD_TOP,
-                feet_y=m.CURB_TOP - 14, lamps=lamps, signs=signs, manholes=manholes, manhole_y=584, far_w=FAR_W)
-    return rgba, meta
+                feet_y=m.CURB_TOP - 14, lamps=lamps, signs=signs,
+                doors=[d for d in cv.doors if d["x"] >= 0 and d["x"] + d["w"] <= WORLD_W], manholes=manholes, manhole_y=584, far_w=FAR_W)
+    return rgba, front, meta
 
 
 # ------------------------------------------------------------------ sprites
@@ -249,10 +255,138 @@ def frame_side(phase):
     return a
 
 
+def frame_back(step):
+    """Seen from behind, walking away (into a doorway). step 0/1 alternates the feet."""
+    a = sprite_canvas(FW, FH)
+    x, y = 5, FH - 2
+    lift = (3, 0) if step == 0 else (0, 3)
+    put(a, x + 4, y - 3 - lift[0], x + 10, y - lift[0], SHOE)
+    put(a, x + 12, y - 3 - lift[1], x + 19, y - lift[1], SHOE)
+    put(a, x + 5, y - 14, x + 9, y - 3 - lift[0], TROUSER)
+    put(a, x + 13, y - 14, x + 17, y - 3 - lift[1], TROUSER)
+    for k in range(26):
+        fl = k // 6
+        put(a, x + 3 - fl, y - 14 - k, x + 19 + fl, y - 13 - k, COAT)
+    put(a, x + 2, y - 52, x + 20, y - 38, COAT)
+    put(a, x + 1, y - 50, x + 21, y - 44, COAT)
+    put(a, x + 3, y - 34, x + 19, y - 32, COAT_D)                   # back belt
+    put(a, x + 11, y - 30, x + 12, y - 14, COAT_D)                  # back vent
+    for k in range(10):
+        dot(a, x + 7, y - 48 + k, COAT * 0.8)                      # shoulder yoke seams
+        dot(a, x + 15, y - 48 + k, COAT * 0.8)
+    put(a, x + 1, y - 46, x + 4, y - 24, COAT * 0.88)
+    put(a, x + 18, y - 46, x + 21, y - 24, COAT * 0.88)
+    put(a, x + 4, y - 57, x + 18, y - 50, COAT * 1.05)              # collar up, from behind
+    put(a, x + 7, y - 60, x + 15, y - 56, m.C("#2a201c"))           # back of the head
+    put(a, x + 3, y - 63, x + 20, y - 60, HAT)
+    put(a, x + 6, y - 68, x + 17, y - 63, HAT)
+    put(a, x + 7, y - 69, x + 16, y - 68, HAT)
+    put(a, x + 6, y - 65, x + 17, y - 63, m.C("#7a1a2a"))
+    put(a, x + 3, y - 63, x + 20, y - 62, HAT * 2.2)
+    neon_light(a)
+    return a
+
+
 def sprite_sheet():
-    frames = [frame_front(0), frame_front(1)] + [frame_side(i) for i in range(6)]
+    frames = ([frame_front(0), frame_front(1)] + [frame_side(i) for i in range(6)]
+              + [frame_back(0), frame_back(1)])
     sheet = np.concatenate(frames, axis=1)
     return np.clip(sheet, 0, 255).astype(np.uint8)
+
+
+# ------------------------------------------------------------------ pedestrians
+PW, PH = 44, 92
+LOOKS = [
+    dict(coat="#2c3a4a", trousers="#1c1c22", skin="#d0a080", head="fedora", hat="#1a1a1e", umbrella=None, tall=0),
+    dict(coat="#6a2a36", trousers="#1a1418", skin="#e0b090", head="hair_long", hair="#2a1a14", umbrella="#141418", tall=-3, skirt=True),
+    dict(coat="#4a4a3a", trousers="#22221c", skin="#8a5a40", head="cap", hat="#30302a", umbrella=None, tall=1),
+    dict(coat="#20262e", trousers="#141418", skin="#c89070", head="bare", hair="#141010", umbrella="#7a1430", tall=2),
+    dict(coat="#5a4a3a", trousers="#2a2420", skin="#f0c8a8", head="hair_bun", hair="#8a5a2a", umbrella="#1a3a5a", tall=-4, skirt=True),
+    dict(coat="#3a2a4a", trousers="#1a1620", skin="#a06a50", head="hood", hat="#3a2a4a", umbrella=None, tall=0),
+]
+
+
+def ped_frame(phase, look):
+    a = sprite_canvas(PW, PH)
+    t = phase / 6 * 2 * np.pi
+    stride = np.sin(t)
+    bob = int(round(abs(np.cos(t))))
+    y = PH - 2
+    cx = PW // 2
+    coat, trou, skin = m.C(look["coat"]), m.C(look["trousers"]), m.C(look["skin"])
+    tall = look.get("tall", 0)
+    for sgn, shade in ((-1, 0.65), (1, 1.0)):
+        off = sgn * stride * 5
+        swinging = sgn * np.cos(t) > 0
+        lift = 3 if swinging and abs(off) < 3.5 else 0
+        hip = (cx, y - 22 - bob)
+        foot = (cx + off, y - 1 - lift)
+        knee = ((hip[0] + foot[0]) / 2 + 2 + lift, (hip[1] + foot[1]) / 2)
+        for (p0, p1) in ((hip, knee), (knee, foot)):
+            for k in range(12):
+                px = p0[0] + (p1[0] - p0[0]) * k / 11
+                py = p0[1] + (p1[1] - p0[1]) * k / 11
+                put(a, round(px) - 1, round(py), round(px) + 2, round(py) + 1,
+                    (skin * 0.8 if look.get("skirt") else trou) * shade)
+        fx, fy = int(round(foot[0])), int(round(foot[1]))
+        put(a, fx - 2, fy - 2, fx + 4, fy + 1, SHOE * (shade + 0.3))
+    hem = 21 if not look.get("skirt") else 19
+    sway = int(round(-stride * 1.5))
+    top = 52 + tall
+    for k in range(top - hem):
+        yy = y - hem - k - bob
+        half = 5 + max(0, (10 - k)) // 4 + (1 if look.get("skirt") and k < 8 else 0)
+        put(a, cx - half + sway * (k < 10), yy, cx + half + 1 + sway * (k < 10), yy + 1, coat)
+    put(a, cx - 5, y - top - 3 - bob, cx + 6, y - top + 2 - bob, coat)
+    for k in range(top - hem - 4):
+        dot(a, cx + 5, y - top + k - bob, coat * 0.6)
+    arm = int(round(-stride * 4))
+    if look.get("umbrella"):
+        arm = 2
+    for k in range(17):
+        px = int(round(cx + arm * k / 16))
+        put(a, px - 1, y - top + k - bob, px + 2, y - top + 1 + k - bob, coat * 0.8)
+    put(a, cx + arm - 1, y - top + 16 - bob, cx + arm + 2, y - top + 19 - bob, skin * 0.8)
+    hy = y - top - 3 - bob          # neck line
+    put(a, cx - 2, hy - 8, cx + 5, hy, skin)
+    dot(a, cx + 5, hy - 5, skin)
+    dot(a, cx + 3, hy - 6, skin * 0.3)
+    head = look["head"]
+    if head == "fedora":
+        put(a, cx - 4, hy - 10, cx + 9, hy - 8, m.C(look["hat"]))
+        put(a, cx - 2, hy - 15, cx + 5, hy - 10, m.C(look["hat"]))
+    elif head == "cap":
+        put(a, cx - 3, hy - 12, cx + 5, hy - 8, m.C(look["hat"]))
+        put(a, cx + 4, hy - 9, cx + 9, hy - 8, m.C(look["hat"]))
+    elif head == "hood":
+        put(a, cx - 4, hy - 12, cx + 4, hy + 1, m.C(look["hat"]))
+        put(a, cx - 4, hy - 12, cx + 5, hy - 10, m.C(look["hat"]))
+        put(a, cx + 1, hy - 9, cx + 5, hy - 1, skin * 0.75)      # face in the hood's shadow
+        dot(a, cx + 5, hy - 5, skin * 0.75)
+        dot(a, cx + 3, hy - 6, skin * 0.25)
+    else:
+        hair = m.C(look["hair"])
+        put(a, cx - 3, hy - 11, cx + 5, hy - 8, hair)
+        put(a, cx - 3, hy - 9, cx, hy - 3, hair)
+        if head == "hair_long":
+            put(a, cx - 4, hy - 8, cx, hy + 5, hair)
+        if head == "hair_bun":
+            put(a, cx - 5, hy - 12, cx - 2, hy - 8, hair)
+    if look.get("umbrella"):
+        uc = m.C(look["umbrella"])
+        uy = hy - 18
+        for i in range(-16, 17):
+            arc = int(7 - (i / 16) ** 2 * 7)
+            put(a, cx + 2 + i, uy - arc, cx + 3 + i, uy + 1, uc * (0.75 + 0.25 * ((i + 16) % 8 < 4)))
+        put(a, cx + 2, uy - 9, cx + 3, uy - 7, uc)
+        put(a, cx + 2, uy, cx + 3, y - top + 17 - bob, m.C("#202020"))
+    neon_light(a)
+    return a
+
+
+def ped_sheet():
+    rows = [np.concatenate([ped_frame(i, look) for i in range(6)], axis=1) for look in LOOKS]
+    return np.clip(np.concatenate(rows, axis=0), 0, 255).astype(np.uint8)
 
 
 def car_sprite(seed):
@@ -276,12 +410,14 @@ def car_sprite(seed):
 def main(out):
     os.makedirs(out, exist_ok=True)
     Image.fromarray(render_far(61)).save(os.path.join(out, "far.png"))
-    near, meta = render_near(66)
+    near, front, meta = render_near(66)
     Image.fromarray(near, "RGBA").save(os.path.join(out, "near.png"))
+    Image.fromarray(front, "RGBA").save(os.path.join(out, "front.png"))
     Image.fromarray(sprite_sheet(), "RGBA").save(os.path.join(out, "detective.png"))
+    Image.fromarray(ped_sheet(), "RGBA").save(os.path.join(out, "pedestrians.png"))
     car, gap_below, _ = car_sprite(7)
     Image.fromarray(car, "RGBA").save(os.path.join(out, "car.png"))
-    meta.update(sprite_w=FW, sprite_h=FH, idle_frames=2, walk_frames=6, car_bottom_y=m.H - gap_below)
+    meta.update(sprite_w=FW, sprite_h=FH, idle_frames=2, walk_frames=6, back_frame=8, ped_w=PW, ped_h=PH, ped_looks=len(LOOKS), ped_frames=6, car_bottom_y=m.H - gap_below)
     with open(os.path.join(out, "scene.json"), "w") as f:
         json.dump(meta, f, indent=2)
     print("assets written to", out, meta)

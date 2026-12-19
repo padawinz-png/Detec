@@ -1,122 +1,104 @@
 package com.detec.game.debug
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.text.InputType
-import android.widget.EditText
-import android.widget.ScrollView
-import android.widget.SeekBar
-import android.widget.Switch
+import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.detec.game.BuildConfig
-import com.detec.game.button
-import com.detec.game.dp
-import com.detec.game.hbox
-import com.detec.game.header
-import com.detec.game.label
+import com.detec.game.ui.Noir
+import com.detec.game.ui.Noir.dpi
+import com.detec.game.ui.NoirWindow
 import com.detec.game.update.Updater
-import com.detec.game.vbox
-import com.detec.game.weighted
 import kotlin.math.roundToInt
 
-/** The in-game debug menu: variables, gameplay test toggles and the updater. */
+/** The in-game debug window: variables, gameplay toggles and the updater. */
 object DebugMenu {
     fun show(a: Activity) {
-        val root = a.vbox()
-        val dialog = AlertDialog.Builder(a)
-            .setTitle("Debug menu  ·  v${BuildConfig.VERSION_NAME}")
-            .setView(ScrollView(a).apply { addView(root) })
-            .setPositiveButton("Close", null)
-            .create()
+        val win = NoirWindow(a, "Debug", "Casefile · build ${BuildConfig.VERSION_CODE} (v${BuildConfig.VERSION_NAME})", Noir.CYAN)
+        val body = win.body
 
-        // ---------- Variables, grouped ----------
-        val varRows = a.vbox(0)
+        // ---------- variables, grouped ----------
+        val vars = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         fun buildVars() {
-            varRows.removeAllViews()
-            for ((group, vars) in DebugVars.vars.groupBy { it.group }) {
-                varRows.addView(a.header(group))
-                for (v in vars) varRows.addView(when (v) {
-                    is DebugVars.BoolVar -> Switch(a).apply {
-                        text = v.label; isChecked = v.value; textSize = 15f
-                        setPadding(0, a.dp(6), 0, a.dp(6))
-                        setOnCheckedChangeListener { _, c -> v.value = c }
-                    }
-                    is DebugVars.FloatVar -> a.vbox(0).apply {
-                        val title = a.label("")
-                        fun refresh() { title.text = "${v.label}: ${"%.2f".format(v.value)}" }
-                        refresh()
+            vars.removeAllViews()
+            for ((group, list) in DebugVars.vars.groupBy { it.group }) {
+                if (group == "Updates") continue
+                vars.addView(Noir.section(a, group))
+                val card = Noir.card(a)
+                for (v in list) card.addView(when (v) {
+                    is DebugVars.BoolVar -> Noir.toggle(a, v.label, v.value) { v.value = it }
+                    is DebugVars.FloatVar -> {
                         val steps = ((v.max - v.min) / v.step).roundToInt()
-                        addView(title)
-                        addView(SeekBar(a).apply {
-                            max = steps
-                            progress = ((v.value - v.min) / v.step).roundToInt()
-                            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                                override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
-                                    if (fromUser) { v.value = v.min + p * v.step; refresh() }
-                                }
-                                override fun onStartTrackingTouch(s: SeekBar) {}
-                                override fun onStopTrackingTouch(s: SeekBar) {}
-                            })
-                        })
+                        val decimals = if (v.step >= 1f) 0 else 2
+                        Noir.slider(a, v.label, steps, ((v.value - v.min) / v.step).roundToInt(),
+                            { p -> "%.${decimals}f".format(v.min + p * v.step) }) { p -> v.value = v.min + p * v.step }
                     }
                 })
+                vars.addView(card)
             }
         }
         buildVars()
-        root.addView(varRows)
-        root.addView(a.button("Reset all variables to defaults") { DebugVars.resetAll(); buildVars() })
+        body.addView(vars)
 
-        // ---------- Updates ----------
-        root.addView(a.header("Check for updates"))
-        root.addView(a.label("Installed: build ${BuildConfig.VERSION_CODE} (v${BuildConfig.VERSION_NAME})", 14f))
-        val tokenField = EditText(a).apply {
-            hint = "GitHub token (optional, only if the repo goes private)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(Updater.token(a)); textSize = 14f
+        // ---------- updates ----------
+        body.addView(Noir.section(a, "Updates"))
+        val upd = Noir.card(a)
+        upd.addView(Noir.toggle(a, DebugVars.autoUpdateCheck.label, DebugVars.autoUpdateCheck.value) { DebugVars.autoUpdateCheck.value = it })
+        val status = Noir.text(a, "Installed: build ${BuildConfig.VERSION_CODE}", 14f, Noir.MUTED).apply {
+            setPadding(0, a.dpi(6), 0, a.dpi(8))
         }
-        root.addView(tokenField)
-        val status = a.label("", 14f).apply { setPadding(0, a.dp(4), 0, a.dp(4)) }
-        val installBtn = a.button("Download and install") {}.apply { isEnabled = false }
-        val row = a.hbox()
-        row.addView(a.button("Check for updates") {
-            Updater.setToken(a, tokenField.text.toString())
+        upd.addView(status)
+        val install = Noir.button(a, "Install update", Noir.PINK, filled = true) {}.apply { isEnabled = false; alpha = 0.45f }
+        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(Noir.button(a, "Check for updates", Noir.CYAN) {
             status.text = "Checking GitHub…"
-            installBtn.isEnabled = false
+            install.isEnabled = false; install.alpha = 0.45f
             Updater.check(a) { r ->
                 when (r) {
-                    is Updater.Result.UpToDate -> status.text = "Up to date. Newest release is build ${r.latest}."
+                    is Updater.Result.UpToDate -> status.text = "You're up to date. Newest release is build ${r.latest}."
                     is Updater.Result.Error -> status.text = r.message
                     is Updater.Result.Available -> {
-                        status.text = "Build ${r.release.buildNumber} is available.\n${r.release.notes.take(400)}"
-                        installBtn.isEnabled = true
-                        installBtn.setOnClickListener { startInstall(a, r.release, status) }
+                        status.text = "Build ${r.release.buildNumber} is ready.\n${r.release.notes.take(300)}"
+                        install.isEnabled = true; install.alpha = 1f
+                        install.setOnClickListener { startInstall(a, r.release, status) }
                     }
                 }
             }
-        }, weighted())
-        row.addView(installBtn, weighted())
-        root.addView(row)
-        root.addView(status)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = a.dpi(8) })
+        row.addView(install, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        upd.addView(row)
+        val token = Noir.input(a, "GitHub token (optional, only for a private repo)", password = true).apply {
+            setText(Updater.token(a))
+        }
+        upd.addView(token, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = a.dpi(10)
+        })
+        body.addView(upd)
 
-        // ---------- Info ----------
-        root.addView(a.header("Device"))
-        root.addView(TextView(a).apply {
-            textSize = 13f
-            text = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
-                "Screen ${a.resources.displayMetrics.widthPixels}×${a.resources.displayMetrics.heightPixels}"
+        // ---------- device ----------
+        body.addView(Noir.section(a, "Device"))
+        body.addView(Noir.card(a).apply {
+            addView(TextView(a).apply {
+                textSize = 13f; setTextColor(Noir.MUTED)
+                text = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
+                    "Screen ${a.resources.displayMetrics.widthPixels}×${a.resources.displayMetrics.heightPixels}"
+            })
         })
 
-        dialog.show()
+        win.addFooterButton(Noir.button(a, "Reset all", Noir.MUTED) { DebugVars.resetAll(); buildVars() })
+        win.addFooterButton(Noir.button(a, "Done", Noir.CYAN, filled = true) { win.close() })
+        win.onClose = { Updater.setToken(a, token.text.toString()) }
+        win.show()
     }
 
     private fun startInstall(a: Activity, r: Updater.Release, status: TextView) {
         if (!a.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(a, "Allow Casefile to install apps, then press Download again.", Toast.LENGTH_LONG).show()
+            Toast.makeText(a, "Allow Casefile to install apps, then press Install again.", Toast.LENGTH_LONG).show()
             a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
             return
         }
@@ -128,7 +110,7 @@ object DebugMenu {
         if (!DebugVars.autoUpdateCheck.value) return
         Updater.check(a) { r ->
             if (r is Updater.Result.Available && !a.isFinishing)
-                Toast.makeText(a, "Update available: build ${r.release.buildNumber}. Open the debug menu to install.",
+                Toast.makeText(a, "Update available: build ${r.release.buildNumber}. Open Debug to install.",
                     Toast.LENGTH_LONG).show()
         }
     }

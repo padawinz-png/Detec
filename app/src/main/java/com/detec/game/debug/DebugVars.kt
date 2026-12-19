@@ -50,8 +50,12 @@ object DebugVars {
     // ---- Gameplay ----
     val timeScale = float("time_scale", "Time scale", "Gameplay", 1f, 0.1f, 4f, 0.1f)
     val walkSpeed = float("walk_speed", "Detective walk speed (px/s)", "Gameplay", 40f, 10f, 160f, 5f)
-    val traffic = bool("traffic", "Cars drive by", "Gameplay", true)
-    val carEvery = float("car_every", "Seconds between cars", "Gameplay", 12f, 2f, 60f, 1f)
+
+    // ---- Traffic ----
+    val carsPerMin = float("cars_per_min", "Cars per minute", "Traffic", 5f, 0f, 40f, 1f)
+    val pedsPerMin = float("peds_per_min", "Pedestrians per minute", "Traffic", 12f, 0f, 80f, 1f)
+    val carSpeed = float("car_speed", "Car speed (px/s)", "Traffic", 100f, 30f, 300f, 10f)
+    val showDoors = bool("show_doors", "Show door tap areas", "Gameplay", false)
 
     // ---- Updates ----
     val autoUpdateCheck = bool("auto_update_check", "Check for updates on launch", "Updates", true)

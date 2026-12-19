@@ -290,7 +290,7 @@ def paint_building(cv, cfg, P, x0, x1, top, base):
     cols = max(1, (x1 - x0 - 12) // (ww + 12))
     span = cols * ww + (cols - 1) * 12
     sx = x0 + (x1 - x0 - span) // 2
-    gf_top = WALK_TOP - 52
+    gf_top = WALK_TOP - cfg.get("gf_h", 52)
     y = top + 14
     while y + wh < gf_top - 8:
         for c in range(cols):
@@ -332,7 +332,7 @@ def storefront(cv, cfg, P, x0, x1, gf_top, base):
     rng = cv.rng
     sign_col = None
     inner_l, inner_r = x0 + 6, x1 - 6
-    door_w = 16
+    door_w = cfg.get("door_w", 16)
     door_x = inner_l + 4 if rng.random() < 0.5 else inner_r - door_w - 4
     lit = rng.random() < cfg.get("shop_lit", 0.75)
     sc = P.get("shop", P["win"])
@@ -382,9 +382,15 @@ def storefront(cv, cfg, P, x0, x1, gf_top, base):
     # recessed door
     cv.r(door_x - 2, gy0 - 2, door_x + door_w + 2, WALK_TOP, (18, 14, 12))
     cv.r(door_x, gy0, door_x + door_w, WALK_TOP - 1, C("#2a1e16"))
-    cv.r(door_x + 3, gy0 + 3, door_x + door_w - 3, gy0 + 20, sc * 0.5 if lit else P["win_off"],
+    door_h = WALK_TOP - gy0
+    cv.r(door_x + 3, gy0 + 3, door_x + door_w - 3, gy0 + int(door_h * 0.45), sc * 0.5 if lit else P["win_off"],
          layer="emi" if lit else "alb")
-    cv.p(door_x + door_w - 4, gy0 + 28, (190, 160, 90))
+    cv.r(door_x + door_w - 5, gy0 + int(door_h * 0.6), door_x + door_w - 3, gy0 + int(door_h * 0.6) + 2, (190, 160, 90))
+    if door_h > 50:   # panel moulding on big doors
+        cv.r(door_x + 3, gy0 + int(door_h * 0.52), door_x + door_w - 3, WALK_TOP - 5, C("#2a1e16") * 1.3)
+        cv.r(door_x + 4, gy0 + int(door_h * 0.52) + 1, door_x + door_w - 4, WALK_TOP - 6, C("#2a1e16") * 0.85)
+    cv.doors = getattr(cv, "doors", []) + [dict(x=int(door_x), y=int(gy0), w=int(door_w), h=int(WALK_TOP - 1 - gy0),
+                                                lit=bool(lit), color=[int(v) for v in np.clip(sc, 0, 255)])]
     cv.r(door_x - 3, WALK_TOP - 2, door_x + door_w + 3, WALK_TOP, base * 0.9)   # step
     # awning
     awn = P.get("awning")
@@ -492,7 +498,7 @@ def street_lamp(cv, x, P, cfg):
     iron = C("#18181b")
     hi = C("#34343a")
     lamp = P["lamp"]
-    base_y = CURB_TOP - 6
+    base_y = cfg.get("lamp_base", CURB_TOP - 6)
     cv.r(x - 4, base_y - 6, x + 4, base_y, iron)
     cv.r(x - 3, base_y - 10, x + 3, base_y - 6, iron)
     cv.r(x - 1, 300, x + 2, base_y - 10, iron)
