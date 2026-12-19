@@ -375,7 +375,58 @@ def office(d):
         for i in range(9):                      # reversed lettering on frosted glass
             x = dx0 + 0.75 - i * 0.07
             q.append(Quad([(x, 1.6, 0.035), (x - 0.045, 1.6, 0.035), (x - 0.045, 1.7, 0.035), (x, 1.7, 0.035)], C("#141010"), (0, 0, 1), emit=True))
-    lights = [
+    extra_lights = []
+    if d.get("extras"):
+        # leather couch along the left wall for clients who need to sit down
+        cz0, cz1 = 1.0, 2.7
+        leather = C("#4a1e18")
+        q += box(0.02, 0.1, cz0, 0.85, 0.45, cz1, leather, top=leather * 1.25)
+        q += box(0.02, 0.45, cz0, 0.25, 1.0, cz1, leather * 0.9, faces="XYz")
+        q += box(0.02, 0.1, cz0 - 0.12, 0.85, 0.7, cz0, leather * 0.95)
+        q += box(0.02, 0.1, cz1, 0.85, 0.7, cz1 + 0.12, leather * 0.95)
+        for z in (cz0 + 0.55, cz0 + 1.1):
+            q += box(0.25, 0.45, z - 0.01, 0.85, 0.47, z + 0.01, leather * 0.6, faces="Y")
+        for x, z in ((0.1, cz0), (0.75, cz0), (0.1, cz1), (0.75, cz1)):
+            q += box(x, 0, z - 0.04, x + 0.06, 0.1, z + 0.02, C("#1a1010"))
+        # framed pictures above it
+        for z0, z1, y0, y1, c in ((1.15, 1.75, 1.45, 1.95, "#c8b898"), (1.95, 2.45, 1.35, 2.05, "#5a6a7a")):
+            q += box(0.0, y0, z0, 0.04, y1, z1, C("#2a1a10"), faces="X")
+            q.append(Quad([(0.045, y0 + 0.06, z0 + 0.06), (0.045, y0 + 0.06, z1 - 0.06), (0.045, y1 - 0.06, z1 - 0.06), (0.045, y1 - 0.06, z0 + 0.06)], C(c), (1, 0, 0)))
+        # floor lamp in the corner
+        lx, lz = 0.35, 0.35
+        q += box(lx - 0.12, 0, lz - 0.12, lx + 0.12, 0.03, lz + 0.12, C("#222222"))
+        q += box(lx - 0.02, 0.03, lz - 0.02, lx + 0.02, 1.5, lz + 0.02, C("#2a2a2a"))
+        q += box(lx - 0.2, 1.5, lz - 0.2, lx + 0.2, 1.8, lz + 0.2, C("#c89a50"), top=C("#ffdca0"))
+        q.append(Quad([(lx - 0.2, 1.5, lz - 0.2), (lx + 0.2, 1.5, lz - 0.2), (lx + 0.2, 1.5, lz + 0.2), (lx - 0.2, 1.5, lz + 0.2)], C("#ffe2a8"), (0, -1, 0), emit=True))
+        extra_lights.append(Light((lx, 1.45, lz + 0.2), "#ffc070", 1.3, 1.6))
+        # front wall: water cooler, safe, calendar, wall clock
+        q += box(1.2, 0, 0.02, 1.55, 1.0, 0.35, C("#d8d8d0"), front=C("#e8e8e0"))
+        q += box(1.24, 1.0, 0.06, 1.51, 1.45, 0.31, C("#4a7a9a"))
+        q += box(1.62, 0, 0.02, 2.2, 0.7, 0.55, C("#2a2e2a"), faces="xXYZ")
+        q += box(1.62, 0, 0.55, 2.2, 0.7, 0.57, C("#3a403a"), faces="Z")
+        q += box(1.85, 0.3, 0.57, 1.97, 0.42, 0.6, C("#b0a070"), faces="Z")
+        q.append(Quad([(2.95, 1.3, 0.01), (2.45, 1.3, 0.01), (2.45, 1.95, 0.01), (2.95, 1.95, 0.01)], C("#d8ccb0"), (0, 0, 1)))
+        for r_ in range(4):
+            for c_ in range(5):
+                if (r_ * 5 + c_) % 3 == 0:
+                    x = 2.9 - c_ * 0.09
+                    y = 1.38 + r_ * 0.11
+                    q.append(Quad([(x, y, 0.015), (x - 0.05, y, 0.015), (x - 0.05, y + 0.06, 0.015), (x, y + 0.06, 0.015)], C("#a02020"), (0, 0, 1)))
+        for k in range(12):
+            a_ = k / 12 * 2 * math.pi
+            cxk, cyk = 0.8 + math.sin(a_) * 0.2, 2.3 + math.cos(a_) * 0.2
+            q.append(Quad([(cxk + 0.03, cyk - 0.03, 0.015), (cxk - 0.03, cyk - 0.03, 0.015), (cxk - 0.03, cyk + 0.03, 0.015), (cxk + 0.03, cyk + 0.03, 0.015)], C("#e8e0c8"), (0, 0, 1)))
+        q.append(Quad([(0.82, 2.29, 0.02), (0.78, 2.29, 0.02), (0.78, 2.46, 0.02), (0.82, 2.46, 0.02)], C("#111111"), (0, 0, 1)))
+        q.append(Quad([(0.95, 2.28, 0.02), (0.79, 2.28, 0.02), (0.79, 2.32, 0.02), (0.95, 2.32, 0.02)], C("#111111"), (0, 0, 1)))
+        # potted plant by the bookshelf
+        px_, pz_ = RW - 0.35, 2.55
+        q += box(px_ - 0.15, 0, pz_ - 0.15, px_ + 0.15, 0.35, pz_ + 0.15, C("#6a3a28"))
+        for k in range(9):
+            a_ = k * 0.7
+            q.append(Quad([(px_, 0.35, pz_), (px_ + math.cos(a_) * 0.35, 0.8 + (k % 3) * 0.15, pz_ + math.sin(a_) * 0.35),
+                           (px_ + math.cos(a_ + 0.25) * 0.35, 0.85 + (k % 3) * 0.15, pz_ + math.sin(a_ + 0.25) * 0.35), (px_, 0.4, pz_)],
+                          C("#2a5a30") * (0.8 + 0.1 * (k % 3)), (0, 1, 0)))
+    lights = extra_lights + [
         Light((dx + 0.25, top + 0.25, dz + 0.42), "#ffd090", d.get("lamp_power", 1.6), 1.3),
         Light(neon_pos, d["neon1"], d.get("neon_power", 2.2), 3.2),
         Light(neon_pos + np.array([-1.5, -1, 0]), d["neon2"], d.get("neon_power", 2.2) * 0.6, 3.0),
