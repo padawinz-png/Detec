@@ -97,8 +97,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private class Bus(var x: Float, var v: Float, var state: BusState, var t: Float = 0f, var dropped: Boolean = false)
     private var bus: Bus? = null
     private var busTimer = 8f
-    /** Where the bus parks: it drives right, so its front door lines up with the right end of the shelter. */
-    private val busStopX get() = stopX1 - 8 - busFrontDoor
+    /** Where the bus parks: it runs left in the kerb lane, front door at the left end of the shelter. */
+    private val busStopX get() = stopX0 + 8 - busFrontDoor
     private var toast: String? = null
     private var toastUntil = 0f
 
@@ -399,16 +399,16 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             busTimer -= dt
             if (busTimer <= 0f) {
                 busTimer = DebugVars.busEvery.value
-                bus = Bus(min(camX - busW - 40f, busStopX - 260f), DebugVars.carSpeed.value, BusState.ARRIVING)
+                bus = Bus(max(camX + viewW + 40f, busStopX + 260f), DebugVars.carSpeed.value, BusState.ARRIVING)
             }
             return
         }
         when (b.state) {
             BusState.ARRIVING -> {                  // brake smoothly into the stop
-                val dist = busStopX - b.x
+                val dist = b.x - busStopX
                 b.v = min(DebugVars.carSpeed.value, kotlin.math.sqrt(2f * 70f * max(0f, dist)) + 4f)
-                b.x += b.v * dt
-                if (b.x >= busStopX - 0.5f) { b.x = busStopX; b.v = 0f; b.state = BusState.STOPPED; b.t = 0f
+                b.x -= b.v * dt
+                if (b.x <= busStopX + 0.5f) { b.x = busStopX; b.v = 0f; b.state = BusState.STOPPED; b.t = 0f
                     for (p in peds) if (p.waiting) { p.waiting = false; p.boarding = true }
                 }
             }
@@ -427,8 +427,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             }
             BusState.LEAVING -> {
                 b.v = min(DebugVars.carSpeed.value, b.v + 60f * dt)
-                b.x += b.v * dt
-                if (b.x > camX + viewW + 200f) bus = null
+                b.x -= b.v * dt
+                if (b.x + busW < camX - 200f) bus = null
             }
         }
     }
@@ -442,22 +442,21 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             peds += Ped(x, curbTop - 6f - rnd.nextFloat() * 14f, dir, 22f + rnd.nextFloat() * 14f, rnd.nextInt(pedLooks),
                 waitX = stopX0 + 6f + rnd.nextFloat() * (stopX1 - stopX0 - 12f))
         }
-        // cars: near lane drives right, far lane drives left
+        // cars: the lane by the kerb (1) drives left, the outer lane (0) drives right; the bus uses the kerb lane
         if (rnd.nextFloat() < dt * DebugVars.carsPerMin.value / 60f && cars.size < 6) {
             val lane = rnd.nextInt(2)
             val sp = DebugVars.carSpeed.value * (0.8f + rnd.nextFloat() * 0.4f)
             val x = if (lane == 0) camX - carBmp.width - 30f - rnd.nextFloat() * 60f else camX + viewW + 30f + rnd.nextFloat() * 60f
             val b = bus
-            val blocked = lane == 0 && b != null && x + carBmp.width + 40 > b.x && x < b.x + busW
+            val blocked = lane == 1 && b != null && x > b.x && x < b.x + busW + carBmp.width + 40
             if (!blocked && cars.none { it.lane == lane && abs(it.x - x) < carBmp.width + 30 }) cars += Car(x, lane, sp)
         }
         val ci = cars.iterator()
         while (ci.hasNext()) {
             val c = ci.next()
             val b = bus
-            val stopAt = if (b != null) b.x - 14f - carBmp.width else 0f
-            if (c.lane == 0 && b != null && c.x < b.x && c.x + c.speed * dt > stopAt) {
-                c.x = min(c.x + c.speed * dt * 0.2f, stopAt)            // queue behind the bus
+            if (c.lane == 1 && b != null && c.x > b.x && c.x - c.speed * dt < b.x + busW + 14f) {
+                c.x = max(c.x - c.speed * dt * 0.2f, b.x + busW + 14f)   // queue behind the bus
                 continue
             }
             c.x += if (c.lane == 0) c.speed * dt else -c.speed * dt
@@ -598,8 +597,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         // lamp posts and kerb props stand in front of everyone on the sidewalk
         c.drawBitmap(front, -cx.toFloat(), oy, pixelPaint)
 
-        for (car in cars.sortedBy { it.lane == 0 }) drawCar(c, car, cx, oy)
-        bus?.let { drawBus(c, it, cx, oy) }
+        for (car in cars) if (car.lane == 1) drawCar(c, car, cx, oy)   // kerb lane, then the bus in it,
+        bus?.let { drawBus(c, it, cx, oy) }                             // then the outer lane in front
+        for (car in cars) if (car.lane == 0) drawCar(c, car, cx, oy)
 
         drawRain(c, b)
         if (DebugVars.vignette.value) c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), vignettePaint)
@@ -858,13 +858,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private fun drawBus(c: Canvas, b: Bus, cx: Int, oy: Float) {
         val x = (b.x - cx).roundToInt().toFloat()
         if (x > viewW + 160 || x + busW < -160) return
-        val y = carBottom + oy - busH + 4
+        val y = carBottom - 34 + oy - busH + 4
         val open = b.state == BusState.STOPPED && b.t > 0.5f && b.t < 6.5f
         src.set(if (open) busW else 0, 0, if (open) busW * 2 else busW, busH)
         dst.set(x.toInt(), y.toInt(), x.toInt() + busW, y.toInt() + busH)
         c.drawBitmap(busBmp, src, dst, pixelPaint)
-        headlight(c, x + busW, y + busH - 27, 1)
-        tail(c, x, y + busH - 30)
+        headlight(c, x, y + busH - 27, -1)
+        tail(c, x + busW, y + busH - 30)
         if (open) {                                  // warm light spilling out of the open doors onto the kerb
             for (d in intArrayOf(busFrontDoor, busRearDoor)) {
                 glow.shader = RadialGradient(x + d, y + busH - 16f, 30f, Color.argb(90, 255, 210, 150), Color.TRANSPARENT, Shader.TileMode.CLAMP)
