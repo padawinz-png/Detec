@@ -16,9 +16,9 @@ import java.net.URL
  * Checks GitHub Releases for a newer build and installs it.
  *
  * CI publishes every build of the main branch as a release tagged `build-<N>`
- * with the APK attached; N is the app's versionCode. Because the repository is
- * private, GitHub needs a personal access token (read access to the repo's
- * contents) to see the releases. It is entered once in the debug menu.
+ * with the APK attached; N is the app's versionCode. The repository is
+ * public, so no login is needed. If it ever goes private, a read-only GitHub
+ * token can be entered in the debug menu.
  */
 object Updater {
     data class Release(val buildNumber: Int, val name: String, val notes: String, val apkApiUrl: String?, val apkSize: Long)
@@ -68,8 +68,7 @@ object Updater {
                         if (n > BuildConfig.VERSION_CODE) Result.Available(rel) else Result.UpToDate(n)
                     }
                     404 -> Result.Error(
-                        if (token.isEmpty()) "No releases visible. The repo is private, so add a GitHub token below."
-                        else "No releases found yet (or the token can't read this repo).")
+                        "No releases found yet.")
                     401, 403 -> Result.Error("GitHub refused the token (HTTP $code).")
                     else -> Result.Error("GitHub answered HTTP $code.")
                 }

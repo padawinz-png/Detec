@@ -75,7 +75,7 @@ object DebugMenu {
         root.addView(a.header("Check for updates"))
         root.addView(a.label("Installed: build ${BuildConfig.VERSION_CODE} (v${BuildConfig.VERSION_NAME})", 14f))
         val tokenField = EditText(a).apply {
-            hint = "GitHub token (needed while the repo is private)"
+            hint = "GitHub token (optional, only if the repo goes private)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(Updater.token(a)); textSize = 14f
         }
@@ -125,7 +125,7 @@ object DebugMenu {
 
     /** Quiet check on launch: only speaks up when there is something new. */
     fun autoCheck(a: Activity) {
-        if (!DebugVars.autoUpdateCheck.value || Updater.token(a).isEmpty()) return
+        if (!DebugVars.autoUpdateCheck.value) return
         Updater.check(a) { r ->
             if (r is Updater.Result.Available && !a.isFinishing)
                 Toast.makeText(a, "Update available: build ${r.release.buildNumber}. Open the debug menu to install.",

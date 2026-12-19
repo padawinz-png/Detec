@@ -29,9 +29,8 @@ GitHub Actions builds an APK on every push (download it from the run's artifacts
 Every push to `main` is also published as a release tagged `build-<N>` with the APK attached.
 The in-app updater compares `<N>` with the installed build number.
 
-The repository is private, so the updater needs a GitHub token: create a
-[fine-grained token](https://github.com/settings/personal-access-tokens/new) with access to
-this repo only and **Contents: Read-only**, then paste it in the debug menu once.
+The repository is public, so the updater needs no login. If it ever goes private, paste a
+read-only GitHub token into the debug menu.
 
 All builds are signed with the shared `app/debug.keystore`, so updates install over each other.
 It is a debug key only; a Play Store release will need its own private key.
