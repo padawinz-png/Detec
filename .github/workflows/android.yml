@@ -1,8 +1,11 @@
 name: Build APK
 
+# Pull requests: build + the render/walk-through tests (they gate the merge).
+# main: build and publish the release only. The tests already passed on the PR,
+# so a merged change reaches the in-app updater about a minute later.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -24,15 +27,23 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Robolectric's Android runtime jars (~100 MB) are fetched at test time; keep them between runs.
+      - uses: actions/cache@v4
+        if: github.event_name == 'pull_request'
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.14.1-sdk34
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Tests and screenshots
+        if: github.event_name == 'pull_request'
         run: ./gradlew testDebugUnitTest --no-daemon
 
       # Rendered off-device by the tests: the street, the door sequence and the tool windows.
       - name: Publish screenshots
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
