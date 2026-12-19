@@ -535,7 +535,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         if (DebugVars.showFps.value) {
             hud.textSize = screen.height / 60f
             screen.drawText("FPS %.0f  x%.1f  v%s  x=%d  %s".format(fps, DebugVars.timeScale.value, BuildConfig.VERSION_NAME,
-                (if (inOffice) offX else detX).toInt(), doorState.name.lowercase()), 16f, screen.height - hud.textSize, hud)
+                (if (inOffice) offX else detX).toInt(), doorState.name.lowercase()), 16f, hud.textSize * 2.2f, hud)
         }
     }
 
