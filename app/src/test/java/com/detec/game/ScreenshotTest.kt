@@ -7,6 +7,7 @@ import com.detec.game.debug.DebugMenu
 import com.detec.game.debug.DebugVars
 import com.detec.game.suggestions.SuggestionsDialog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -66,7 +67,7 @@ class ScreenshotTest {
         val g = GameView(act)
         g.snapshot(1080, 2400, 1f)
         // the first door on the street leads into the office
-        val p = g.doorScreenPos(0)
+        val p = g.doorScreenPos(g.officeDoorIndex)
         g.tap(p[0], p[1])
         val seen = LinkedHashSet<String>()
         var frames = 0
@@ -96,6 +97,30 @@ class ScreenshotTest {
         assertEquals("NONE", g.doorStateName)
         save(g.snapshot(1080, 2400, 0.1f), "office-back-out.png")
         println("office states: $seen")
+    }
+
+    @Test
+    fun busComes() {
+        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        DebugVars.init(act)
+        DebugVars.pedsPerMin.value = 60f
+        val g = GameView(act)
+        g.snapshot(1080, 2400, 20f)               // let people gather at the stop
+        g.callBus()
+        val seen = LinkedHashSet<String>()
+        var frames = 0
+        while (frames < 30 * 40) {
+            val shot = g.snapshot(1080, 2400, 1f / 30f)
+            seen += g.busStateName
+            if (g.busStateName == "STOPPED" && !File(out, "bus.png").exists()) {
+                repeat(30) { g.snapshot(1080, 2400, 1f / 30f) }
+                save(g.snapshot(1080, 2400, 1f / 30f), "bus.png")
+            }
+            if (seen.contains("LEAVING") && g.busStateName == "NONE") break
+            frames++
+        }
+        println("bus states: $seen")
+        assertTrue("bus went $seen", seen.containsAll(listOf("ARRIVING", "STOPPED", "LEAVING")))
     }
 
     @Test
