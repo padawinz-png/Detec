@@ -1026,13 +1026,9 @@ def alley(cv, P, x0, x1, top_l, top_r):
     cv.r(dx0 + 2, m.WALK_TOP - 27, dx0 + 32, m.WALK_TOP - 26, (70, 120, 86))
     for k in (dx0 + 2, dx0 + 30):
         cv.r(k, m.WALK_TOP - 4, k + 3, m.WALK_TOP - 1, (20, 20, 20))
-    person_free = 0
     cv.r(dx0 + 20, m.WALK_TOP - 38, dx0 + 26, m.WALK_TOP - 33, INK)
     cv.r(dx0 + 24, m.WALK_TOP - 41, dx0 + 27, m.WALK_TOP - 37, INK)
     cv.p(dx0 + 25, m.WALK_TOP - 39, (200, 230, 80), layer="emi")
-    for bx_ in (x1 - 30, x1 - 22, x1 - 26):
-        cv.r(bx_, m.WALK_TOP - 10, bx_ + 9, m.WALK_TOP - 2, (18, 18, 24))
-        cv.r(bx_ + 2, m.WALK_TOP - 9, bx_ + 4, m.WALK_TOP - 7, (54, 54, 66))
     # clotheslines and wires across the gap
     for k_, hm in enumerate((m.WALK_TOP - 200, m.WALK_TOP - 270)):
         s_ = 0.7 - 0.15 * k_
@@ -1085,7 +1081,6 @@ def alley(cv, P, x0, x1, top_l, top_r):
                 col = fill if fillm[v, u] else edge
                 cv.p(x, y, C(col) * (0.55 + 0.45 * s), 0.85)
     spray(0, "NOIR", 2, m.WALK_TOP - 6, 4, "#e83a8a", "#101018")
-    spray(0, "RATS", 78, m.WALK_TOP - 70, 2, "#40d0c0", "#f0f0e0")
     spray(1, "KING", 4, m.WALK_TOP - 14, 3, "#f0c030", "#2a1a40")
     spray(1, "SOUL", 72, m.WALK_TOP - 8, 2, "#d0d0e0", "#c02040")
 
@@ -1099,73 +1094,36 @@ def alley(cv, P, x0, x1, top_l, top_r):
         cv.r(x_, y_ - h_, x_ + w_, y_ - h_ + max(1, h_ * 0.12), C(lid or col) * 1.2)   # lit top edge
         cv.r(x_ + w_ - max(1, w_ * 0.15), y_ - h_, x_ + w_, y_, C(col) * 0.55)         # shaded side
         return x_, y_, w_, h_
-    def ac_unit(side, s, hm):                                   # window units humming on the right wall
-        x_, y_ = wall_pt(side, s, hm)
-        w_ = 12 * s
-        cv.r(x_ - w_, y_, x_, y_ + 9 * s, (88, 92, 100))
-        for k in range(int(y_ + 2 * s), int(y_ + 8 * s), 2):
-            cv.r(x_ - w_ + 1, k, x_ - 1, k + 1, (50, 52, 60))
-        cv.r(x_ - w_ * 0.5, y_ + 9 * s, x_ - w_ * 0.5 + 1, y_ + 9 * s + 6, (90, 110, 130), 0.5)   # drip
-    ac_unit(1, 0.82, m.WALK_TOP - 170)
-    ac_unit(1, 0.55, m.WALK_TOP - 240)
-    ac_unit(1, 0.45, m.WALK_TOP - 150)
-    # far end: a blue dumpster and a pile of bags
-    box(x1 - 40, 0.42, 34, 26, "#284a78", "#3a5e90")
-    for k, (xm, w) in enumerate(((x0 + 22, 10), (x0 + 30, 12), (x0 + 26, 9))):
-        x_, y_ = at(xm, 0.45)
-        cv.r(x_, y_ - 7 * 0.45 - k, x_ + w * 0.45, y_, (18, 18, 24))
-    # a mattress and a stack of pallets leaning on the left wall
-    x_, y_ = at(x0 + 6, 0.55)
+    box(x1 - 40, 0.42, 34, 26, "#284a78", "#3a5e90")               # a blue dumpster at the far end
+    x_, y_ = at(x0 + 6, 0.55)                                   # an old fridge dumped against the left wall
     cv.r(x_, y_ - 40 * 0.55, x_ + 9, y_, (150, 140, 120))
-    for k in range(int(y_ - 40 * 0.55) + 2, int(y_), 3):
-        cv.p(x_ + 2 + (k % 5), k, (110, 100, 86))
-    cv.r(x_ + 1, y_ - 14, x_ + 5, y_ - 10, (96, 70, 50), 0.6)       # a stain
-    for k in range(4):                                          # pallets stacked flat
-        x2, y2 = at(x0 + 18, 0.62)
-        cv.r(x2, y2 - (k + 1) * 4 * 0.62, x2 + 30 * 0.62, y2 - (k + 1) * 4 * 0.62 + 2, (122, 92, 56))
-    # crates and cardboard on the right, by the back door
-    x3, y3, w3, h3 = box(x1 - 36, 0.74, 20, 16, "#7a5a34")
-    box(x1 - 33, 0.74, 14, 12, "#6a4a2c")
-    cv.r(x3 + 2, y3 - h3 - 12 * 0.74, x3 + 2 + 14 * 0.74, y3 - h3, (70, 50, 30))   # one more on top
-    box(cx - 30, 0.8, 22, 4, "#9a8060")                         # a flattened box in the wet
-    # two dented cans, one lid off, near the mouth on the left
-    for xm, lid in ((x0 + 56, True), (x0 + 70, False)):
-        x_, y_, w_, h_ = box(xm, 0.9, 11, 18, "#5a5e66", "#7a7e88")
-        if not lid:
-            cv.r(x_ - 3, y_ - 2, x_ + w_ - 2, y_, (110, 114, 122))
-    # newspapers blown against the gutter, and a rat
-    for xm, s in ((cx - 12, 0.95), (cx + 18, 0.75), (cx + 6, 0.6)):
-        x_, y_ = at(xm, s)
-        cv.r(x_, y_ - 1, x_ + 6 * s, y_, (170, 168, 156))
-    x_, y_ = at(cx + 10, 0.88)
-    cv.r(x_, y_ - 3, x_ + 5, y_, (16, 14, 16))
-    cv.r(x_ + 5, y_ - 2, x_ + 7, y_ - 1, (16, 14, 16))
-    cv.r(x_ - 4, y_ - 1, x_, y_, (40, 30, 30))
-    cv.p(x_ + 6, y_ - 3, (200, 60, 60), layer="emi")
+    cv.r(x_ + 1, y_ - 40 * 0.55 + 7, x_ + 8, y_ - 40 * 0.55 + 8, (96, 90, 78))
+    cv.r(x_ + 7, y_ - 40 * 0.55 + 2, x_ + 8, y_ - 40 * 0.55 + 6, (80, 76, 66))
+    cv.r(x_ + 7, y_ - 40 * 0.55 + 10, x_ + 8, y_ - 40 * 0.55 + 16, (80, 76, 66))
     return dict(x0=int(x0), x1=int(x1), far_x0=int(fx0), far_x1=int(fx1), far_y=int(fy))
 
 
 def manhole(cv, mx, my, road):
-    """A cast-iron cover with a grid and vent holes the steam comes out of."""
+    """A solid cast-iron cover, dark and wet, with a faint raised pattern and a few small vent holes."""
     for y in range(-6, 7):
         for x in range(-18, 19):
             d = (x / 18) ** 2 + (y / 6) ** 2
             if d <= 1:
-                if d > 0.72:
-                    col, sheen = C("#5a5a66"), 0.10                 # rim
-                elif (x % 4 == 0) or (y % 2 == 0 and abs(x) < 14):
-                    col, sheen = C("#76768a"), 0.14                 # raised grid
+                if d > 0.78:
+                    col = C("#46464f")                               # rim, a touch lighter than the lid
+                elif (x + 2 * y) % 6 == 0 and (x - 2 * y) % 6 == 0:
+                    col = C("#383842")                               # little raised studs
                 else:
-                    col, sheen = C("#2a2a32"), 0.03
+                    col = C("#2a2a32")                               # the lid itself, solid iron
                 cv.p(mx + x, my + y, col)
-                cv.p(mx + x, my + y, C("#b0a0d0") * sheen * 4, layer="add" if False else "emi")
-                cv.wet[my + y, mx + x] = 0.15
-        cv.p(mx - 19, my + 0, (10, 10, 12))
-    for x in (-9, -4, 1, 6):                                     # vent holes, warm glow from below
-        cv.r(mx + x, my - 1, mx + x + 3, my + 1, (0, 0, 0))
-        cv.r(mx + x, my - 1, mx + x + 3, my + 1, (150, 70, 40), layer="emi")
-    cv.r(mx - 15, my - 6, mx + 15, my - 5, (120, 120, 135))       # top edge catches the light
-    cv.light(mx, my - 4, "#ff9060", 18, 0.4)
+                k = 0.22 if d > 0.78 else (0.15 if col[0] > 50 else 0.10)   # the night sky sheen on wet iron
+                cv.p(mx + x, my + y, C("#9080b8") * k, layer="emi")
+                cv.wet[my + y, mx + x] = 0.35
+    for x in (-7, -1, 5):                                        # vent holes, a faint warm glow from below
+        cv.r(mx + x, my - 1, mx + x + 2, my + 1, (0, 0, 0))
+        cv.r(mx + x, my - 1, mx + x + 2, my + 1, (70, 34, 20), layer="emi")
+    cv.r(mx - 12, my - 6, mx + 12, my - 5, (92, 92, 104))          # far edge catches a little light
+    cv.light(mx, my - 4, "#ff9060", 14, 0.2)
 
 
 # ------------------------------------------------------------------ bus stop + bus
