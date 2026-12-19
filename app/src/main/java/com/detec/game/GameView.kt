@@ -941,7 +941,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     val officeDoorIndex: Int get() = OFFICE_DOOR
 
     /** Moves the camera and detective to the bus stop and brings the next bus in now, for tests. */
-    fun callBus() { detX = stopX0 + 80f; targetX = detX; busTimer = 0f
+    fun callBus() { detX = stopX0 + 80f; targetX = detX; busTimer = 0f; bus = null
         camX = (detX - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat())) }
     val busStateName: String get() = bus?.state?.name ?: "NONE"
 
