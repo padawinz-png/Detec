@@ -136,10 +136,12 @@ def paint_far_city(cv, cfg, P):
                 cv.p(x + bw // 2, top - 10, "#ff2020", layer="emi")
             elif rng.random() < 0.3:
                 cv.r(x + 3, top - 6, x + bw - 3, top, col * 1.1, layer="emi")
-            for wy in range(top + 4, WALK_TOP - 4, 5):
-                for wx in range(x + 2, x + bw - 2, 3):
+            fw, fh = cfg.get("far_win", (1, 1))                   # window size in pixels
+            for wy in range(top + 4, WALK_TOP - 4, 4 + fh):
+                for wx in range(x + 2, x + bw - 1 - fw, 2 + fw):
                     if rng.random() < cfg.get("far_lit", 0.13):
-                        cv.p(wx, wy, P["win_far"] * (0.5 + 0.5 * rng.random()) * k, layer="emi")
+                        wc = P["win_far"] if "far_win_cols" not in cfg else C(cfg["far_win_cols"][rng.integers(len(cfg["far_win_cols"]))])
+                        cv.r(wx, wy, wx + fw, wy + fh, wc * (0.5 + 0.5 * rng.random()) * k, layer="emi")
             x += bw + rng.integers(-4, 3)
     if cfg.get("fog"):
         t = np.clip((YY[:WALK_TOP] - 150) / 280, 0, 1)[..., None] * cfg["fog"]

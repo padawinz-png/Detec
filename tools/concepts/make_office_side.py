@@ -157,23 +157,70 @@ def side_office(d, _orig=oc.office):
         q += box(x0, y0, Z - 0.04, x1, y1, Z, C("#2a1a10"), faces="z")
         q.append(fq(x0 + 0.05, y0 + 0.05, x1 - 0.05, y1 - 0.05, Z - 0.045, C(c)))
 
-    # ---- floor lamp, water cooler, safe
-    lx, lz = 11.78, Z - 0.4
+    # ---- floor lamp
+    lx, lz = 11.68, Z - 0.4
     q += box(lx - 0.13, 0, lz - 0.13, lx + 0.13, 0.03, lz + 0.13, C("#222222"))
     q += box(lx - 0.02, 0.03, lz - 0.02, lx + 0.02, 1.55, lz + 0.02, C("#2a2a2a"))
     q += box(lx - 0.22, 1.55, lz - 0.22, lx + 0.22, 1.86, lz + 0.22, C("#c89a50"), top=C("#ffdca0"))
     q.append(fq(lx - 0.2, 1.57, lx + 0.2, 1.84, lz - 0.225, C("#e8b870") * 0.85, emit=True))
     lights.append(Light((lx, 1.45, lz - 0.3), "#ffc070", 1.4, 1.7))
-    q += box(12.2, 0, Z - 0.38, 12.55, 1.0, Z - 0.03, C("#d8d8d0"), front=C("#e8e8e0"))
-    q += box(12.24, 1.0, Z - 0.34, 12.51, 1.45, Z - 0.07, C("#4a7a9a"))
-    q += box(12.32, 0.68, Z - 0.42, 12.4, 0.74, Z - 0.38, C("#3050a0"))
-    q += box(12.75, 0, Z - 0.62, 13.4, 0.78, Z, C("#2a2e2a"), front=C("#343a34"))         # safe
-    q += box(12.85, 0.1, Z - 0.64, 13.3, 0.68, Z - 0.62, C("#3a403a"), faces="z")
-    q += box(13.0, 0.34, Z - 0.66, 13.12, 0.46, Z - 0.64, C("#b0a070"), faces="z")
-    q += box(13.18, 0.36, Z - 0.68, 13.22, 0.44, Z - 0.64, C("#c0c0b0"), faces="z")
-    q.append(fq(12.9, 1.2, 13.4, 1.9, Z - 0.01, C("#b0a888")))                           # wanted poster
-    q.append(fq(13.02, 1.4, 13.28, 1.72, Z - 0.015, C("#3a3028")))
-    q.append(fq(12.95, 1.25, 13.35, 1.33, Z - 0.015, C("#7a1a1a")))
+    # ---- a kitchenette at the right end: he lives here
+    k0 = 12.0
+    cream = C("#c8bc98")
+    q += box(k0, 0, Z - 0.62, k0 + 0.6, 1.42, Z - 0.02, cream * 0.9, front=cream, top=cream * 1.1)   # old round-shouldered fridge
+    q += box(k0 + 0.02, 1.0, Z - 0.63, k0 + 0.58, 1.02, Z - 0.62, cream * 0.6, faces="z")          # freezer door seam
+    q += box(k0 + 0.48, 1.08, Z - 0.66, k0 + 0.53, 1.3, Z - 0.62, C("#a0a0a0"), faces="zx")      # handles
+    q += box(k0 + 0.48, 0.55, Z - 0.66, k0 + 0.53, 0.9, Z - 0.62, C("#a0a0a0"), faces="zx")
+    q.append(fq(k0 + 0.05, 0.05, k0 + 0.3, 0.22, Z - 0.625, C("#6a4a2a") * 0.8))                 # rust at the foot
+    q.append(fq(k0 + 0.12, 0.62, k0 + 0.24, 0.76, Z - 0.625, C("#e8e0c0")))                      # a note under a magnet
+    q.append(fq(k0 + 0.16, 0.76, k0 + 0.2, 0.79, Z - 0.626, C("#c02020")))
+    c0k, c1k = k0 + 0.66, RW - 0.05
+    q += box(c0k, 0, Z - 0.58, c1k, 0.88, Z - 0.02, C("#4a3a2c"), front=C("#54402e"), top=C("#7a6a58"))   # counter
+    q += box(c0k + 0.05, 0.08, Z - 0.59, (c0k + c1k) / 2 - 0.02, 0.8, Z - 0.58, C("#3e3024"), faces="z")  # cupboard doors
+    q += box((c0k + c1k) / 2 + 0.02, 0.08, Z - 0.59, c1k - 0.05, 0.8, Z - 0.58, C("#3e3024"), faces="z")
+    q += box(c0k + 0.42, 0.06, Z - 0.6, (c0k + c1k) / 2 - 0.02, 0.4, Z - 0.59, C("#2a2018"), faces="z")  # one door hanging off
+    q += box(c0k + 0.08, 0.88, Z - 0.48, c0k + 0.55, 0.95, Z - 0.12, C("#262626"), top=C("#303030"))  # two-ring hot plate
+    for bx, hot in ((c0k + 0.2, True), (c0k + 0.43, False)):
+        if hot:                                                    # one ring left on, glowing dull orange
+            q += box(bx - 0.08, 0.95, Z - 0.38, bx + 0.08, 0.96, Z - 0.22, C("#ff5020") * 0.45, faces="Y", emit=True)
+        else:
+            q += box(bx - 0.08, 0.95, Z - 0.38, bx + 0.08, 0.96, Z - 0.22, C("#101010"), faces="Y")
+    q += box(c0k + 0.33, 0.96, Z - 0.36, c0k + 0.52, 1.14, Z - 0.22, C("#8a8a90"), top=C("#a0a0a8"))   # dented kettle
+    q += box(c0k + 0.52, 1.06, Z - 0.3, c0k + 0.58, 1.09, Z - 0.27, C("#8a8a90"))
+    q += box(c0k + 0.06, 0.96, Z - 0.34, c0k + 0.3, 1.0, Z - 0.2, C("#2a2a2e"))                    # frying pan
+    q += box(c0k - 0.12, 0.98, Z - 0.28, c0k + 0.06, 1.0, Z - 0.26, C("#2a2a2e"))
+    for i, (mx, col) in enumerate(((c1k - 0.5, "#e8e0d0"), (c1k - 0.38, "#7a2a2a"), (c1k - 0.26, "#e8e0d0"))):   # dirty mugs
+        q += box(mx, 0.88, Z - 0.4 + i * 0.05, mx + 0.08, 0.98, Z - 0.32 + i * 0.05, C(col))
+    q += box(c1k - 0.2, 0.88, Z - 0.5, c1k - 0.08, 1.08, Z - 0.38, C("#b03020"), top=C("#d0d0d0"))    # coffee can
+    q += box(c0k, 1.55, Z - 0.28, c1k, 1.58, Z - 0.02, C("#5a4630"), top=C("#6a5638"))             # shelf
+    for i, (x, h, col) in enumerate(((c0k + 0.1, 0.18, "#a03020"), (c0k + 0.25, 0.18, "#a03020"), (c0k + 0.42, 0.22, "#d0c070"),
+                                     (c0k + 0.62, 0.14, "#e0e0e0"), (c0k + 0.78, 0.26, "#3a5a30"))):    # cans, salt, a bottle
+        q += box(x, 1.58, Z - 0.22, x + 0.1, 1.58 + h, Z - 0.1, C(col), top=C(col) * 1.2)
+    q.append(fq(c0k + 0.1, 0.92, c1k - 0.05, 1.5, Z - 0.008, C("#8a8070") * 0.7))                   # greasy splash-back tiles
+    for ty in (1.06, 1.2, 1.34):
+        q.append(fq(c0k + 0.1, ty, c1k - 0.05, ty + 0.01, Z - 0.009, C("#4a4438")))
+    # ---- signs of living here: a pillow and a blanket on the couch, bottles, takeout
+    q += box(c1 - 0.55, 0.45, Z - 0.75, c1 - 0.08, 0.62, Z - 0.3, C("#b8b0a0"), top=C("#d0c8b8"))   # pillow
+    q += box(c0 + 0.1, 0.45, Z - 0.88, c1 - 0.6, 0.5, Z - 0.28, C("#3a4a3a"), top=C("#4a5a48"))     # blanket
+    q += box(c0 + 0.4, 0.15, Z - 0.9, c0 + 1.0, 0.5, Z - 0.87, C("#3a4a3a") * 0.85, faces="z")      # hanging over the edge
+    for bx in (c1 + 0.2, c1 + 0.32, c0 - 0.35):                                                    # empty bottles on the floor
+        q += box(bx, 0, Z - 1.05, bx + 0.07, 0.26, Z - 0.98, C("#2a4a20"), top=C("#4a7a30"))
+    q += box(c0 - 0.6, 0, Z - 0.95, c0 - 0.35, 0.12, Z - 0.75, C("#e8e0c8"), top=C("#f0e8d0"))       # takeout cartons
+    q += box(c0 - 0.55, 0.12, Z - 0.92, c0 - 0.38, 0.2, Z - 0.78, C("#e8e0c8"), top=C("#c04030"))
+    # ---- the room's gone to seed: water stains, peeling paper, a crack in the plaster
+    for (sx, sy, w, h) in ((1.9, 2.6, 0.9, 0.7), (6.3, 2.9, 1.3, 0.5), (8.4, 2.4, 0.6, 0.9), (11.2, 2.7, 1.1, 0.6)):
+        for k in range(5):
+            f = 1 - k * 0.18
+            q.append(fq(sx + w * (1 - f) / 2, sy + h * (1 - f), sx + w * (1 + f) / 2, sy + h, Z - 0.013 + k * 0.0005,
+                        wall * (0.72 - 0.06 * k) + C("#2a2010") * 0.15 * k, layer=0))
+        q.append(fq(sx, sy + h - 0.03, sx + w, sy + h, Z - 0.016, wall * 0.4, layer=0))            # tide line
+    for (px_, py_, w, h) in ((3.4, 2.2, 0.35, 0.8), (7.6, 1.6, 0.25, 0.5), (10.9, 1.2, 0.3, 0.6)):
+        q.append(fq(px_, py_, px_ + w, py_ + h, Z - 0.014, C("#8a7a6a") * 0.75, layer=0))           # paper torn away to the plaster
+        q.append(fq(px_ - 0.02, py_ + h, px_ + w + 0.06, py_ + h + 0.05, Z - 0.02, wall * 1.1))      # the curl
+        q.append(fq(px_, py_ - 0.02, px_ + w, py_, Z - 0.014, wall * 0.5, layer=0))
+    for i in range(7):                                                                              # crack running down
+        cxk = 8.9 + 0.08 * math.sin(i * 1.7) + i * 0.03
+        q.append(fq(cxk, 3.3 - i * 0.18, cxk + 0.012, 3.3 - (i - 1) * 0.18, Z - 0.017, wall * 0.35, layer=0))
     return q, lights, neon_pos, window_poly, stripes, room
 
 
@@ -249,7 +296,7 @@ def render_strip():
 
 
 VIEWS = [(0.25, "Office door & coat rack"), (2.45, "Files & corkboard"), (4.45, "Window & desk"),
-         (7.2, "Clock & bookshelf"), (9.3, "Couch"), (RW + 2 * MARGIN - 2.7, "Lamp, cooler & safe")]
+         (7.2, "Clock & bookshelf"), (9.3, "Couch"), (RW + 2 * MARGIN - 2.7, "Kitchenette")]
 
 
 def main(out_dir):

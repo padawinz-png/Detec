@@ -62,6 +62,21 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private val spriteW = scene.getInt("sprite_w")
     private val spriteH = scene.getInt("sprite_h")
     private val backFrame = scene.getInt("back_frame")
+    private val smokeFrame = scene.optInt("smoke_frame", -1)
+    private val smokeTips = scene.optJSONArray("smoke_tips")
+
+    // ---------- the cigarette ----------
+    private enum class Smoke { NONE, REACH, LIGHT, HOLD, PUFF }
+    private var smoke = Smoke.NONE
+    private var smokeT = 0f
+    private var smokeLen = 0f
+    private var drags = 0
+    private var idleT = 0f
+    private var wispT = 0f
+    private class Butt(var x: Float, var y: Float, var vx: Float, var vy: Float, val floor: Float, var age: Float = 0f)
+    private val butts = ArrayList<Butt>()
+    private class Wisp(var x: Float, var y: Float, var vx: Float, var vy: Float, var life: Float, val max: Float)
+    private val wisps = ArrayList<Wisp>()
     private val pedW = scene.getInt("ped_w")
     private val pedH = scene.getInt("ped_h")
     private val pedLooks = scene.getInt("ped_looks")
@@ -279,14 +294,23 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             }
         }
         val dx = dragX
-        if (!dx.isNaN() && doorState == DoorState.NONE) targetX = (camX + dx / screenScale).coerceIn(12f, worldW - 12f)
-        if (!dx.isNaN() && doorState == DoorState.OFFICE) offTarget = (camX + dx / screenScale).coerceIn(officeMin, officeMax)
+        // Steering with a held finger: a dead zone around him (wider while he stands still) so a finger
+        // resting near him, or the camera drifting under it, can't make him twitch left-right.
+        if (!dx.isNaN() && doorState == DoorState.NONE) {
+            val fx = (camX + dx / screenScale).coerceIn(12f, worldW - 12f)
+            targetX = if (abs(fx - detX) > (if (moving) 4f else 14f)) fx else detX
+        }
+        if (!dx.isNaN() && doorState == DoorState.OFFICE) {
+            val fx = (camX + dx / screenScale).coerceIn(officeMin, officeMax)
+            offTarget = if (abs(fx - offX) > (if (moving) 4f else 14f) * officeScale / 2f) fx else offX
+        }
     }
 
     // ---------------------------------------------------------------- update
     private fun update(dt: Float) {
         time += dt
         updateDetective(dt)
+        updateSmoke(dt)
         if (inOffice) {
             val want = (offX - viewW / 2f).coerceIn(0f, max(0f, (officeW - viewW).toFloat()))
             camX += (want - camX) * min(1f, dt * 4f)
@@ -312,7 +336,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                     val step = min(abs(dx), DebugVars.walkSpeed.value * dt)
                     detX += step * Math.signum(dx)
                     walkDist += step
-                    facingRight = dx > 0
+                    if (abs(dx) > 3f) facingRight = dx > 0
                 } else if (doorState == DoorState.WALKING) {
                     detX = targetX
                     doorState = DoorState.OPENING; doorT = 0f
@@ -327,7 +351,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                     val step = min(abs(dx), DebugVars.walkSpeed.value * officeScale * dt)
                     offX += step * Math.signum(dx)
                     walkDist += step / officeScale
-                    facingRight = dx > 0
+                    if (abs(dx) > 3f) facingRight = dx > 0
                 } else if (doorState == DoorState.OFFICE_WALK) {
                     offX = offTarget
                     doorState = DoorState.OFFICE_LEAVE; doorT = 0f
@@ -584,6 +608,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 (p.x + r - cx).roundToInt().toFloat(), (p.y + r + oy).roundToInt().toFloat(), solid)
         }
 
+        drawButts(c, cx, oy)
         // people, back to front by where their feet are
         val detFeet = detectiveFeet()
         var detDrawn = false
@@ -594,6 +619,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         }
         if (!detDrawn) drawDetective(c, cx, oy)
 
+        drawSmokeFx(c, cx, oy)
         // lamp posts and kerb props stand in front of everyone on the sidewalk
         c.drawBitmap(front, -cx.toFloat(), oy, pixelPaint)
 
@@ -775,6 +801,135 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         else -> feetY.toFloat()
     }
 
+    /** Where the lit end of the cigarette is right now, in world pixels, or null if it isn't in his hand. */
+    private fun cigTip(): FloatArray? {
+        if (smokeFrame < 0 || smokeTips == null) return null
+        val i = when (smoke) { Smoke.LIGHT -> 1; Smoke.HOLD -> 2; Smoke.PUFF -> 3; else -> return null }
+        val t = smokeTips.getJSONArray(i)
+        if (t.getInt(0) < 0) return null
+        val top = detectiveFeet() - (spriteH - 2)
+        return floatArrayOf(detX - spriteW / 2 + t.getInt(0) + 0.5f, top + t.getInt(1) + 0.5f)
+    }
+
+    private fun dropCigarette(flick: Boolean) {
+        val tip = cigTip() ?: return
+        val dir = if (flick) 1f else (if (rnd.nextBoolean()) 1f else -1f)
+        butts += Butt(tip[0], tip[1], dir * (8f + rnd.nextFloat() * 14f), -10f, detectiveFeet() - 1f + rnd.nextFloat() * 4f)
+        if (butts.size > 12) butts.removeAt(0)
+    }
+
+    private fun puffSmoke(x: Float, y: Float, n: Int, spread: Float) {
+        repeat(n) {
+            val life = 1.6f + rnd.nextFloat() * 1.6f
+            wisps += Wisp(x, y, (rnd.nextFloat() - 0.3f) * spread, -6f - rnd.nextFloat() * 6f, life, life)
+        }
+    }
+
+    private fun updateSmoke(dt: Float) {
+        val outside = doorState == DoorState.NONE && !inOffice
+        // he moves: whatever is lit drops to the pavement
+        if (moving || !outside) {
+            if (smoke == Smoke.LIGHT || smoke == Smoke.HOLD || smoke == Smoke.PUFF) dropCigarette(false)
+            smoke = Smoke.NONE
+            idleT = 0f
+        } else idleT += dt
+        if (smoke == Smoke.NONE && outside && !moving && smokeFrame >= 0) {
+            val chance = DebugVars.smokeChance.value / 100f
+            if (DebugVars.smokeRequest || (idleT > 2f && rnd.nextFloat() < dt * chance)) {
+                DebugVars.smokeRequest = false
+                smoke = Smoke.REACH; smokeT = 0f; smokeLen = 0.9f; drags = 0
+            }
+        }
+        if (smoke != Smoke.NONE) {
+            smokeT += dt
+            if (smokeT >= smokeLen) {
+                smokeT = 0f
+                when (smoke) {
+                    Smoke.REACH -> { smoke = Smoke.LIGHT; smokeLen = 1.4f }
+                    Smoke.LIGHT -> { smoke = Smoke.PUFF; smokeLen = 1.1f }
+                    Smoke.PUFF -> {
+                        drags++
+                        val top = detectiveFeet() - (spriteH - 2)
+                        puffSmoke(detX + 2f, top + 24f, 9, 10f)          // breathes out
+                        smoke = Smoke.HOLD; smokeLen = 2.5f + rnd.nextFloat() * 2f
+                    }
+                    Smoke.HOLD -> if (drags >= 5) { dropCigarette(true); smoke = Smoke.NONE; idleT = -8f }
+                                  else { smoke = Smoke.PUFF; smokeLen = 1.1f }
+                    Smoke.NONE -> Unit
+                }
+            }
+        }
+        // a thin thread of smoke off the lit end, in his hand or on the ground
+        wispT += dt
+        if (wispT > 0.18f) {
+            wispT = 0f
+            cigTip()?.let { if (smoke != Smoke.LIGHT || smokeT > 0.9f) puffSmoke(it[0], it[1] - 1f, 1, 2f) }
+            for (b in butts) if (b.age < 14f && rnd.nextFloat() < 0.5f * (1f - b.age / 14f)) puffSmoke(b.x, b.y - 1f, 1, 2f)
+        }
+        val wi = wisps.iterator()
+        while (wi.hasNext()) {
+            val w = wi.next()
+            w.life -= dt
+            if (w.life <= 0f) { wi.remove(); continue }
+            w.x += (w.vx + kotlin.math.sin(w.life * 3f + w.y * 0.1f) * 2f) * dt
+            w.y += w.vy * dt
+            w.vx *= (1f - dt * 0.8f)
+        }
+        val bi = butts.iterator()
+        while (bi.hasNext()) {
+            val b = bi.next()
+            b.age += dt
+            if (b.y < b.floor) {                          // still falling
+                b.vy += 220f * dt
+                b.x += b.vx * dt; b.y = min(b.floor, b.y + b.vy * dt)
+            }
+            // gone out and nobody's looking: sweep it away
+            if (b.age > 20f && (b.x < camX - 30f || b.x > camX + viewW + 30f)) bi.remove()
+        }
+    }
+
+    private fun drawButts(c: Canvas, cx: Int, oy: Float) {
+        for (b in butts) {
+            val x = (b.x - cx).roundToInt().toFloat(); val y = (b.y + oy).roundToInt().toFloat()
+            solid.color = Color.rgb(200, 192, 176)
+            c.drawRect(x - 1f, y, x + 1f, y + 1f, solid)
+            val lit = 1f - b.age / 15f                       // the ember dies down over ~15 s
+            if (lit > 0f) {
+                val flick = 0.75f + 0.25f * kotlin.math.sin(time * 9f + b.x)
+                glow.shader = RadialGradient(x + 1.5f, y + 0.5f, 5f, Color.argb((90 * lit * flick).toInt(), 255, 120, 50), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                c.drawCircle(x + 1.5f, y + 0.5f, 5f, glow); glow.shader = null
+                solid.color = Color.argb((255 * lit).toInt().coerceIn(0, 255), 255, 130, 50)
+                c.drawRect(x + 1f, y, x + 2f, y + 1f, solid)
+            }
+        }
+    }
+
+    private fun drawSmokeFx(c: Canvas, cx: Int, oy: Float) {
+        cigTip()?.let { t ->
+            val x = (t[0] - cx).roundToInt().toFloat(); val y = (t[1] + oy).roundToInt().toFloat()
+            if (smoke == Smoke.LIGHT && smokeT > 0.35f && smokeT < 1.0f) {      // the lighter's flame
+                val f = 0.8f + 0.2f * kotlin.math.sin(time * 40f)
+                glow.shader = RadialGradient(x - 3f, y, 16f, Color.argb((150 * f).toInt(), 255, 190, 90), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                c.drawCircle(x - 3f, y, 16f, glow); glow.shader = null
+                solid.color = Color.rgb(255, 230, 150); c.drawRect(x - 4f, y - 2f, x - 2f, y, solid)
+                solid.color = Color.rgb(255, 150, 50); c.drawRect(x - 4f, y, x - 2f, y + 1f, solid)
+            }
+            if (smoke != Smoke.LIGHT || smokeT > 0.7f) {                     // the ember: brighter on a drag
+                val hot = if (smoke == Smoke.PUFF) 1f else 0.55f
+                glow.shader = RadialGradient(x, y, 6f, Color.argb((110 * hot).toInt(), 255, 110, 40), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                c.drawCircle(x, y, 6f, glow); glow.shader = null
+                solid.color = Color.rgb(255, (120 + 100 * hot).toInt(), 60)
+                c.drawRect(x, y, x + 1f, y + 1f, solid)
+            }
+        }
+        for (w in wisps) {
+            val a = (70 * (w.life / w.max)).toInt().coerceIn(0, 255)
+            solid.color = Color.argb(a, 200, 196, 210)
+            val x = (w.x - cx).roundToInt().toFloat(); val y = (w.y + oy).roundToInt().toFloat()
+            c.drawRect(x, y, x + 1f, y + 1f, solid)
+        }
+    }
+
     private fun drawDetective(c: Canvas, cx: Int, oy: Float) {
         val feet = detectiveFeet()
         if (feet < 0f) return                     // inside the building
@@ -797,6 +952,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             doorState == DoorState.ENTERING -> backFrame + ((doorT / 0.2f).toInt() % 2)
             doorState == DoorState.EXITING -> (doorT / 0.3f).toInt() % 2
             moving -> 2 + ((walkDist / 7f).toInt() % 6)
+            smoke != Smoke.NONE && smokeFrame >= 0 -> smokeFrame + smoke.ordinal - 1
             else -> (time / 0.9f).toInt() % 2
         }
         src.set(frame * spriteW, 0, (frame + 1) * spriteW, spriteH)
@@ -861,17 +1017,17 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         val y = carBottom - 44 + oy - busH + 4                 // pulled in toward the kerb, clear of the lane lines
         val open = b.state == BusState.STOPPED && b.t > 0.5f && b.t < 6.5f
         src.set(if (open) busW else 0, 0, if (open) busW * 2 else busW, busH)
+        if (open) {                                  // doors open on the kerb side: their light spills onto the pavement behind
+            for (d in intArrayOf(busFrontDoor, busRearDoor)) {
+                glow.shader = RadialGradient(x + d, y + 2f, 26f, Color.argb(60, 255, 210, 150), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                c.drawOval(x + d - 26f, y - 8f, x + d + 26f, y + 8f, glow)
+            }
+            glow.shader = null
+        }
         dst.set(x.toInt(), y.toInt(), x.toInt() + busW, y.toInt() + busH)
         c.drawBitmap(busBmp, src, dst, pixelPaint)
         headlight(c, x, y + busH - 27, -1)
         tail(c, x + busW, y + busH - 30)
-        if (open) {                                  // warm light spilling out of the open doors onto the kerb
-            for (d in intArrayOf(busFrontDoor, busRearDoor)) {
-                glow.shader = RadialGradient(x + d, y + busH - 16f, 30f, Color.argb(90, 255, 210, 150), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-                c.drawOval(x + d - 30f, y + busH - 30f, x + d + 30f, y + busH, glow)
-            }
-            glow.shader = null
-        }
     }
 
     private fun headlight(c: Canvas, x: Float, y: Float, dir: Int) {
@@ -945,6 +1101,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     fun callBus() { detX = stopX0 + 80f; targetX = detX; busTimer = 0f; bus = null
         camX = (detX - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat())) }
     val busStateName: String get() = bus?.state?.name ?: "NONE"
+    val smokeStateName: String get() = smoke.name
+    val buttCount: Int get() = butts.size
+    /** Test hook: walk him a little way to the right, as a tap would. */
+    fun walkBy(dx: Float) { targetX = (detX + dx).coerceIn(12f, worldW - 12f) }
 
     /** Screen position of the office's own door (the way back out), for tests. */
     fun officeDoorScreenPos(): FloatArray =

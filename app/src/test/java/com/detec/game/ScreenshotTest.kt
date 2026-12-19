@@ -124,6 +124,35 @@ class ScreenshotTest {
     }
 
     @Test
+    fun smokeBreak() {
+        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        DebugVars.init(act)
+        DebugVars.smokeChance.value = 0f
+        val g = GameView(act)
+        g.snapshot(1080, 2400, 1f)
+        DebugVars.smokeRequest = true                 // the Debug button
+        val seen = LinkedHashSet<String>()
+        var frames = 0
+        while (frames < 30 * 12) {
+            val shot = g.snapshot(1080, 2400, 1f / 30f)
+            seen += g.smokeStateName
+            if (g.smokeStateName == "LIGHT" && !File(out, "smoke-light.png").exists() && frames % 10 == 9) save(shot, "smoke-light.png")
+            if (g.smokeStateName == "HOLD" && !File(out, "smoke-hold.png").exists()) {
+                repeat(20) { g.snapshot(1080, 2400, 1f / 30f) }
+                save(g.snapshot(1080, 2400, 1f / 30f), "smoke-hold.png")
+                break
+            }
+            frames++
+        }
+        assertTrue("smoke went $seen", seen.containsAll(listOf("REACH", "LIGHT", "PUFF", "HOLD")))
+        g.walkBy(60f)                                  // moving drops it
+        repeat(30 * 2) { g.snapshot(1080, 2400, 1f / 30f) }
+        assertEquals("NONE", g.smokeStateName)
+        assertEquals(1, g.buttCount)
+        save(g.snapshot(1080, 2400, 1f / 30f), "smoke-dropped.png")
+    }
+
+    @Test
     fun windows() {
         val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         DebugMenu.show(act)
