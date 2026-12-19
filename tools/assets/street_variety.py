@@ -1185,23 +1185,6 @@ def alley(cv, P, x0, x1, top_l, top_r):
     for hm in (m.WALK_TOP - 120, m.WALK_TOP - 128):
         line(cv, *wall_pt(1, 1.0, hm), *wall_pt(1, S, hm), (60, 62, 70))
     # dumpster and bags near the mouth, a cat on the lid
-    dx0 = x0 + 8                                                # a big green dumpster, lid half open
-    G = (50, 96, 66)
-    cv.r(dx0, m.WALK_TOP - 46, dx0 + 56, m.WALK_TOP - 6, G)
-    for k in range(dx0 + 6, dx0 + 54, 10):                     # pressed ribs
-        cv.r(k, m.WALK_TOP - 44, k + 2, m.WALK_TOP - 8, (40, 78, 54))
-    cv.r(dx0, m.WALK_TOP - 46, dx0 + 3, m.WALK_TOP - 6, (74, 128, 92))
-    cv.r(dx0 - 2, m.WALK_TOP - 51, dx0 + 58, m.WALK_TOP - 46, (40, 74, 52))      # lid
-    cv.r(dx0 + 30, m.WALK_TOP - 60, dx0 + 58, m.WALK_TOP - 51, (34, 64, 46))     # the open half, propped up
-    cv.r(dx0 + 4, m.WALK_TOP - 30, dx0 + 22, m.WALK_TOP - 22, (220, 210, 190))  # a faded hauler's plate
-    cv.r(dx0 + 6, m.WALK_TOP - 28, dx0 + 20, m.WALK_TOP - 27, (60, 60, 60))
-    cv.r(dx0 + 32, m.WALK_TOP - 54, dx0 + 42, m.WALK_TOP - 50, (18, 18, 24))     # a bag poking out
-    for k in (dx0 + 3, dx0 + 49):
-        cv.r(k, m.WALK_TOP - 6, k + 5, m.WALK_TOP - 1, (20, 20, 20))           # castors
-    cv.r(dx0 + 12, m.WALK_TOP - 57, dx0 + 20, m.WALK_TOP - 51, INK)             # the cat on the lid
-    cv.r(dx0 + 17, m.WALK_TOP - 61, dx0 + 21, m.WALK_TOP - 56, INK)
-    cv.r(dx0 + 11, m.WALK_TOP - 53, dx0 + 12, m.WALK_TOP - 49, INK)
-    cv.p(dx0 + 19, m.WALK_TOP - 59, (200, 230, 80), layer="emi")
     # clotheslines and wires across the gap
     for k_, hm in enumerate((m.WALK_TOP - 200, m.WALK_TOP - 270)):
         s_ = 0.7 - 0.15 * k_
@@ -1273,6 +1256,24 @@ def alley(cv, P, x0, x1, top_l, top_r):
     cv.r(x_ + 1, y_ - 40 * 0.55 + 7, x_ + 8, y_ - 40 * 0.55 + 8, (96, 90, 78))
     cv.r(x_ + 7, y_ - 40 * 0.55 + 2, x_ + 8, y_ - 40 * 0.55 + 6, (80, 76, 66))
     cv.r(x_ + 7, y_ - 40 * 0.55 + 10, x_ + 8, y_ - 40 * 0.55 + 16, (80, 76, 66))
+    # the dumpster stands at the mouth, in front of everything else in the alley
+    dx0 = x0 + 8                                                # a big green dumpster, lid half open
+    G = (50, 96, 66)
+    cv.r(dx0, m.WALK_TOP - 46, dx0 + 56, m.WALK_TOP - 6, G)
+    for k in range(dx0 + 6, dx0 + 54, 10):                     # pressed ribs
+        cv.r(k, m.WALK_TOP - 44, k + 2, m.WALK_TOP - 8, (40, 78, 54))
+    cv.r(dx0, m.WALK_TOP - 46, dx0 + 3, m.WALK_TOP - 6, (74, 128, 92))
+    cv.r(dx0 - 2, m.WALK_TOP - 51, dx0 + 58, m.WALK_TOP - 46, (40, 74, 52))      # lid
+    cv.r(dx0 + 30, m.WALK_TOP - 60, dx0 + 58, m.WALK_TOP - 51, (34, 64, 46))     # the open half, propped up
+    cv.r(dx0 + 4, m.WALK_TOP - 30, dx0 + 22, m.WALK_TOP - 22, (220, 210, 190))  # a faded hauler's plate
+    cv.r(dx0 + 6, m.WALK_TOP - 28, dx0 + 20, m.WALK_TOP - 27, (60, 60, 60))
+    cv.r(dx0 + 32, m.WALK_TOP - 54, dx0 + 42, m.WALK_TOP - 50, (18, 18, 24))     # a bag poking out
+    for k in (dx0 + 3, dx0 + 49):
+        cv.r(k, m.WALK_TOP - 6, k + 5, m.WALK_TOP - 1, (20, 20, 20))           # castors
+    cv.r(dx0 + 12, m.WALK_TOP - 57, dx0 + 20, m.WALK_TOP - 51, INK)             # the cat on the lid
+    cv.r(dx0 + 17, m.WALK_TOP - 61, dx0 + 21, m.WALK_TOP - 56, INK)
+    cv.r(dx0 + 11, m.WALK_TOP - 53, dx0 + 12, m.WALK_TOP - 49, INK)
+    cv.p(dx0 + 19, m.WALK_TOP - 59, (200, 230, 80), layer="emi")
     return dict(x0=int(x0), x1=int(x1), far_x0=int(fx0), far_x1=int(fx1), far_y=int(fy))
 
 

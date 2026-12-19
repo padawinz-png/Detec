@@ -101,12 +101,14 @@ def side_office(d, _orig=oc.office):
                 q.append(fq(x, y, x + 0.05, y + 0.06, Z - 0.015, C("#a02020")))
 
     # ---- wall clock between window and bookshelf
-    for k in range(12):
+    dec = d.get("decor", (0, 0, 0))
+    for k in (range(12) if not dec[0] else ()):
         a_ = k / 12 * 2 * math.pi
         cx, cy = 7.27 + math.sin(a_) * 0.17, 2.5 + math.cos(a_) * 0.17
         q.append(fq(cx - 0.025, cy - 0.025, cx + 0.025, cy + 0.025, Z - 0.02, C("#e8e0c8")))
-    q.append(fq(7.255, 2.49, 7.285, 2.64, Z - 0.025, C("#111111")))
-    q.append(fq(7.255, 2.49, 7.39, 2.52, Z - 0.025, C("#111111")))
+    if not dec[0]:
+        q.append(fq(7.255, 2.49, 7.285, 2.64, Z - 0.025, C("#111111")))
+        q.append(fq(7.255, 2.49, 7.39, 2.52, Z - 0.025, C("#111111")))
 
     # ---- bookshelf against the back wall
     s0, s1, sz = 7.55, 8.8, Z - 0.38
@@ -152,8 +154,8 @@ def side_office(d, _orig=oc.office):
     for x in (c0, c1 - 0.06):
         q += box(x, 0, Z - 0.84, x + 0.06, 0.1, Z - 0.78, C("#1a1010"))
     q += box(c0 + 0.2, 0.45, Z - 0.6, c0 + 0.7, 0.47, Z - 0.3, C("#d8d0b8"))             # newspaper
-    for x0, x1, y0, y1, c in ((c0 + 0.15, c0 + 0.75, 1.45, 1.95, "#c8b898"), (c0 + 0.95, c0 + 1.5, 1.35, 2.05, "#5a6a7a"),
-                              (c0 + 1.62, c0 + 1.85, 1.6, 1.9, "#8a6a4a")):
+    for x0, x1, y0, y1, c in (((c0 + 0.15, c0 + 0.75, 1.45, 1.95, "#c8b898"), (c0 + 0.95, c0 + 1.5, 1.35, 2.05, "#5a6a7a"),
+                              (c0 + 1.62, c0 + 1.85, 1.6, 1.9, "#8a6a4a")) if not dec[2] else ()):
         q += box(x0, y0, Z - 0.04, x1, y1, Z, C("#2a1a10"), faces="z")
         q.append(fq(x0 + 0.05, y0 + 0.05, x1 - 0.05, y1 - 0.05, Z - 0.045, C(c)))
 
@@ -203,6 +205,8 @@ def side_office(d, _orig=oc.office):
     q += box(c1 - 0.55, 0.45, Z - 0.75, c1 - 0.08, 0.62, Z - 0.3, C("#b8b0a0"), top=C("#d0c8b8"))   # pillow
     q += box(c0 + 0.1, 0.45, Z - 0.88, c1 - 0.6, 0.5, Z - 0.28, C("#3a4a3a"), top=C("#4a5a48"))     # blanket
     q += box(c0 + 0.4, 0.15, Z - 0.9, c0 + 1.0, 0.5, Z - 0.87, C("#3a4a3a") * 0.85, faces="z")      # hanging over the edge
+    import office_decor
+    office_decor.decor(q, Z, rng, *dec)
     return q, lights, neon_pos, window_poly, stripes, room
 
 
