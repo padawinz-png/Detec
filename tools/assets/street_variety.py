@@ -1220,8 +1220,7 @@ def bus_stop_front(cv, x):
 
 
 def bus_sprite():
-    """A city bus driving right, two frames: doors shut, doors open. Returns RGBA, front-door and rear-door centres.
-    The body is laid out nose-left and then mirrored, so the lettering is put on after the flip."""
+    """A city bus driving left in the kerb lane, two frames: doors shut, doors open. Returns RGBA, front-door and rear-door centres."""
     W_, H_ = 240, 84
     out = np.zeros((H_, W_ * 2, 4), np.uint8)
     for f in range(2):
@@ -1237,6 +1236,14 @@ def bus_sprite():
         img[6, 2:W_ - 2] = C("#ff60b0") * 0.7 + img[6, 2:W_ - 2] * 0.3       # neon rim like the cars
         R(4, 14, 20, 40, (40, 70, 90))                                    # windscreen
         img[15:39, 5:19] += np.linspace(30, 0, 24)[:, None, None]
+        R(6, 8, 62, 14, (20, 14, 6))                                      # destination sign
+        for i, ch in enumerate("12 HARBR"):
+            g = FONT.get(ch)
+            if g:
+                for r_, row in enumerate(g):
+                    for c_, v_ in enumerate(row):
+                        if v_ == "1":
+                            img[8 + r_, 8 + i * 6 + c_ * 1] = C("#ffb020")
         for wx in range(52, W_ - 12, 24):                                 # passenger windows, lit inside
             R(wx, 16, wx + 20, 38, (255, 214, 160))
             img[16:38, wx:wx + 20] *= np.linspace(0.75, 0.55, 22)[:, None, None]
@@ -1256,6 +1263,15 @@ def bus_sprite():
                 R(dx0, 16, dx0 + 3, 68, (90, 110, 120))
                 R(dx0 + 17, 16, dx0 + 20, 68, (90, 110, 120))
                 R(dx0 + 3, 62, dx0 + 17, 64, (60, 50, 40))
+        R(64, 50, 140, 66, "#e8e0d0")                                     # ad on the side
+        R(66, 52, 96, 64, "#c02838")
+        for i, ch in enumerate("CASEFILE"):
+            g = FONT.get(ch)
+            if g:
+                for r_, row in enumerate(g):
+                    for c_, v_ in enumerate(row):
+                        if v_ == "1":
+                            img[55 + r_, 99 + i * 5 + c_] = C("#202020")
         R(0, 54, 4, 60, (255, 250, 220))                                  # headlight
         R(W_ - 4, 50, W_, 58, (255, 40, 50))                              # tail light
         for wcx in (44, 200):                                             # wheels in their arches
@@ -1270,24 +1286,6 @@ def bus_sprite():
                         a[y, x] = 255
         img[70:72, 2:W_ - 2] = np.where(a[70:72, 2:W_ - 2, None] > 0, img[70:72, 2:W_ - 2], (14, 14, 16))
         a[70:72, 2:W_ - 2] = 255
-        img, a = img[:, ::-1].copy(), a[:, ::-1].copy()                  # nose to the right
-        R(W_ - 62, 8, W_ - 6, 14, (20, 14, 6))                            # destination sign
-        for i, ch in enumerate("12 HARBR"):
-            g = FONT.get(ch)
-            if g:
-                for r_, row in enumerate(g):
-                    for c_, v_ in enumerate(row):
-                        if v_ == "1":
-                            img[8 + r_, W_ - 60 + i * 6 + c_] = C("#ffb020")
-        R(100, 50, 176, 66, "#e8e0d0")                                    # ad on the side
-        R(144, 52, 174, 64, "#c02838")
-        for i, ch in enumerate("CASEFILE"):
-            g = FONT.get(ch)
-            if g:
-                for r_, row in enumerate(g):
-                    for c_, v_ in enumerate(row):
-                        if v_ == "1":
-                            img[55 + r_, 102 + i * 5 + c_] = C("#202020")
         out[:, f * W_:(f + 1) * W_, :3] = np.clip(img, 0, 255)
         out[:, f * W_:(f + 1) * W_, 3] = a
-    return out, W_ - 34, W_ - 160
+    return out, 34, 160
