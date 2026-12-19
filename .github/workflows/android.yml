@@ -1,0 +1,47 @@
+name: Build APK
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk detec-build-${BUILD_NUMBER}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: detec-build-${{ github.run_number }}
+          path: detec-build-${{ github.run_number }}.apk
+
+      # Every build of main becomes a GitHub release; the in-app updater reads these.
+      - name: Publish release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${BUILD_NUMBER}" "detec-build-${BUILD_NUMBER}.apk" \
+            --title "Build ${BUILD_NUMBER}" \
+            --notes "$(git log -1 --pretty=%B)" \
+            --target "${GITHUB_SHA}"
