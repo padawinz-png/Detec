@@ -30,7 +30,7 @@ ALLEY_W = 138        # three people wide; runs through to the next street
 THEME = dict(m.CONCEPTS[5])          # 6. Neon Chinatown
 THEME.update(rain=0, steam=[], car=None, vignette=False)
 # distant windows: small warm and cool panes, not single pink dots that read as noise
-THEME.update(far_win=(2, 3), far_win_cols=["#c8a060", "#a08860", "#7090b0", "#b07890"])
+THEME.update(antenna_lights=False, far_win=(2, 3), far_win_cols=["#c8a060", "#a08860", "#7090b0", "#b07890"])
 NEONS = ["#ff2aa0", "#2ae0ff", "#ffe02a", "#ff2aa0", "#9a5cff", "#2ae0ff", "#ff5a2a"]
 BOARDS = ["#ffe02a", "#ff2aa0", "#2ae0ff", None, "#ff5a2a", None, "#ffe02a", "#9a5cff"]
 
@@ -75,7 +75,9 @@ def render_near(seed):
     # the distant skyline lives in far.png; here it only darkens the sky behind the near buildings.
     # Its lit windows would be left glowing through their walls (walls only repaint albedo), which is
     # where the stray coloured dots came from, so none are lit in this pass.
+    emi_before = cv.emi.copy()
     m.paint_far_city(cv, dict(cfg, far_lit=0.0), P)
+    cv.emi = np.minimum(cv.emi, emi_before)          # it may darken the sky here, but never add light
     cv.occ[:] = False                      # from here on, everything belongs to the near layer
     bld_cols = ["#40303e", "#2e3240", "#3a2a30", "#30303a", "#44323a", "#2a2e3a"]
     styles = list(v.STYLES)
@@ -132,7 +134,7 @@ def render_near(seed):
             (v.hydrant if k % 3 == 0 else v.trash_can)(cv, px)
     v.bus_stop_front(cv, v.BUS_STOP_X)
     # lamp posts and kerb props are drawn again in front of the people walking by
-    front_mask = np.abs(np.concatenate([cv.alb, cv.emi], axis=2) - before).max(axis=2) > 0.5
+    front_mask = np.abs(np.concatenate([cv.alb, cv.emi], axis=2) - before).max(axis=2) > 0.01
     # the front layer is lit on its own, by the street lamps only: shop windows and signs sit
     # behind the poles, so their light and bloom must not wash over them
     fcv = copy.copy(cv)

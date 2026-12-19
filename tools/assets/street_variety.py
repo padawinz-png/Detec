@@ -756,7 +756,6 @@ def closed_for_the_night(cv, rng, kind, a, b, gy0, gy1):
     cv.emi[gy0:gy1, a:b] *= 0.12
     cv.emi[gy0:gy1, a:b] += C("#203048") * 0.25                    # a little street light on the glass
     nx = a + (b - a) // 2
-    E(cv, nx - 1, gy0 + 4, nx + 1, gy0 + 6, "#ff3030", 0.8)          # alarm diode
     if kind == "pawn":                                           # folding steel gate
         for x in range(a, b, 6):
             for y in range(gy0, gy1):
@@ -902,7 +901,7 @@ def shop_sign(cv, rng, kind, word, l, r, sb0, sb1, lit):
         stamp(cv, np.array([[1, 0, 0, 0, 0, 1, 0], [1, 0, 0, 0, 0, 1, 1], [1, 0, 0, 0, 0, 1, 1], [0, 1, 1, 1, 1, 0, 0]], bool),
               ex + 1, ey + 3, "#ffffff" if on else "#606060", "emi" if on else "alb", 1.0 if on else 1)
         for k in range(3):
-            cv.p(ex + 2 + k * 2, ey + 1 - (k % 2), C("#ff3a3a") * (1.3 if on else 0.3), layer="emi" if on else "alb")
+            cv.p(ex + 2 + k * 2, ey + 1 - (k % 2), C("#f0e8e0") * (0.9 if on else 0.3), layer="emi" if on else "alb")
         for x in range(l + 1, r - 1, 3):                             # marquee bulbs along the edge
             cv.p(x, sb0 + 1, C("#ffe080") * (1.5 if on else 0.3), layer="emi" if on else "alb")
             cv.p(x, sb1 - 2, C("#ffe080") * (1.5 if on else 0.3), layer="emi" if on else "alb")
@@ -1254,7 +1253,7 @@ def alley(cv, P, x0, x1, top_l, top_r):
                 y = int(round(vy + (hm - vy) * s))
                 col = fill if fillm[v, u] else edge
                 cv.p(x, y, C(col) * (0.55 + 0.45 * s), 0.85)
-    spray(0, "NOIR", 2, m.WALK_TOP - 6, 4, "#e83a8a", "#101018")
+    spray(0, "NOIR", 6, m.WALK_TOP - 70, 6, "#e83a8a", "#101018")   # high and big, clear of the dumpster
     spray(1, "KING", 4, m.WALK_TOP - 14, 3, "#f0c030", "#2a1a40")
     spray(1, "SOUL", 72, m.WALK_TOP - 8, 2, "#d0d0e0", "#c02040")
 
@@ -1330,7 +1329,7 @@ def hydrant(cv, x):
 
 def trash_can(cv, x):
     """A dented city trash can with a lid, about 1 m tall (40 px)."""
-    mtl = C("#4a4c50")
+    mtl = C("#7a7e86")
     y = m.CURB_TOP - 5
     for k in range(38):
         half = 11 - k // 19
@@ -1339,7 +1338,8 @@ def trash_can(cv, x):
             rib = 0.7 if k in (6, 7, 20, 21, 33) else 1.0
             dent = 0.8 if (xx in (3, 4) and 12 < k < 18) else 1.0
             cv.p(x + xx, y - k, mtl * lit * rib * dent)
-    cv.r(x - 12, y - 41, x + 13, y - 38, mtl * 1.25)             # lid
+            cv.p(x + xx, y - k, C("#8090b0") * 0.10 * lit, layer="emi")   # wet galvanised sheen, reads even in the dark
+    cv.r(x - 12, y - 41, x + 13, y - 37, mtl * 1.25)             # lid
     cv.r(x - 11, y - 42, x + 12, y - 41, mtl * 1.5)
     cv.r(x - 3, y - 45, x + 4, y - 42, mtl * 0.9)                 # handle
     cv.r(x - 2, y - 44, x + 3, y - 43, mtl * 0.4)

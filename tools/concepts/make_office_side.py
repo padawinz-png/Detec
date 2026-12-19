@@ -199,28 +199,10 @@ def side_office(d, _orig=oc.office):
     q.append(fq(c0k + 0.1, 0.92, c1k - 0.05, 1.5, Z - 0.008, C("#8a8070") * 0.7))                   # greasy splash-back tiles
     for ty in (1.06, 1.2, 1.34):
         q.append(fq(c0k + 0.1, ty, c1k - 0.05, ty + 0.01, Z - 0.009, C("#4a4438")))
-    # ---- signs of living here: a pillow and a blanket on the couch, bottles, takeout
+    # ---- he sleeps here: a pillow and a blanket on the couch
     q += box(c1 - 0.55, 0.45, Z - 0.75, c1 - 0.08, 0.62, Z - 0.3, C("#b8b0a0"), top=C("#d0c8b8"))   # pillow
     q += box(c0 + 0.1, 0.45, Z - 0.88, c1 - 0.6, 0.5, Z - 0.28, C("#3a4a3a"), top=C("#4a5a48"))     # blanket
     q += box(c0 + 0.4, 0.15, Z - 0.9, c0 + 1.0, 0.5, Z - 0.87, C("#3a4a3a") * 0.85, faces="z")      # hanging over the edge
-    for bx in (c1 + 0.2, c1 + 0.32, c0 - 0.35):                                                    # empty bottles on the floor
-        q += box(bx, 0, Z - 1.05, bx + 0.07, 0.26, Z - 0.98, C("#2a4a20"), top=C("#4a7a30"))
-    q += box(c0 - 0.6, 0, Z - 0.95, c0 - 0.35, 0.12, Z - 0.75, C("#e8e0c8"), top=C("#f0e8d0"))       # takeout cartons
-    q += box(c0 - 0.55, 0.12, Z - 0.92, c0 - 0.38, 0.2, Z - 0.78, C("#e8e0c8"), top=C("#c04030"))
-    # ---- the room's gone to seed: water stains, peeling paper, a crack in the plaster
-    for (sx, sy, w, h) in ((1.9, 2.6, 0.9, 0.7), (6.3, 2.9, 1.3, 0.5), (8.4, 2.4, 0.6, 0.9), (11.2, 2.7, 1.1, 0.6)):
-        for k in range(5):
-            f = 1 - k * 0.18
-            q.append(fq(sx + w * (1 - f) / 2, sy + h * (1 - f), sx + w * (1 + f) / 2, sy + h, Z - 0.013 + k * 0.0005,
-                        wall * (0.72 - 0.06 * k) + C("#2a2010") * 0.15 * k, layer=0))
-        q.append(fq(sx, sy + h - 0.03, sx + w, sy + h, Z - 0.016, wall * 0.4, layer=0))            # tide line
-    for (px_, py_, w, h) in ((3.4, 2.2, 0.35, 0.8), (7.6, 1.6, 0.25, 0.5), (10.9, 1.2, 0.3, 0.6)):
-        q.append(fq(px_, py_, px_ + w, py_ + h, Z - 0.014, C("#8a7a6a") * 0.75, layer=0))           # paper torn away to the plaster
-        q.append(fq(px_ - 0.02, py_ + h, px_ + w + 0.06, py_ + h + 0.05, Z - 0.02, wall * 1.1))      # the curl
-        q.append(fq(px_, py_ - 0.02, px_ + w, py_, Z - 0.014, wall * 0.5, layer=0))
-    for i in range(7):                                                                              # crack running down
-        cxk = 8.9 + 0.08 * math.sin(i * 1.7) + i * 0.03
-        q.append(fq(cxk, 3.3 - i * 0.18, cxk + 0.012, 3.3 - (i - 1) * 0.18, Z - 0.017, wall * 0.35, layer=0))
     return q, lights, neon_pos, window_poly, stripes, room
 
 

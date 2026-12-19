@@ -133,7 +133,8 @@ def paint_far_city(cv, cfg, P):
                 cv.r(x + bw // 2, top - bw - 18, x + bw // 2 + 1, top, col, layer="emi")
             elif rng.random() < 0.3:
                 cv.r(x + bw // 2, top - rng.integers(10, 26), x + bw // 2 + 1, top, col, layer="emi")
-                cv.p(x + bw // 2, top - 10, "#ff2020", layer="emi")
+                if cfg.get("antenna_lights", True):
+                    cv.p(x + bw // 2, top - 10, "#ff2020", layer="emi")
             elif rng.random() < 0.3:
                 cv.r(x + 3, top - 6, x + bw - 3, top, col * 1.1, layer="emi")
             fw, fh = cfg.get("far_win", (1, 1))                   # window size in pixels
