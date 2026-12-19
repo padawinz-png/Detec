@@ -858,7 +858,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private fun drawBus(c: Canvas, b: Bus, cx: Int, oy: Float) {
         val x = (b.x - cx).roundToInt().toFloat()
         if (x > viewW + 160 || x + busW < -160) return
-        val y = carBottom - 34 + oy - busH + 4
+        val y = carBottom - 44 + oy - busH + 4                 // pulled in toward the kerb, clear of the lane lines
         val open = b.state == BusState.STOPPED && b.t > 0.5f && b.t < 6.5f
         src.set(if (open) busW else 0, 0, if (open) busW * 2 else busW, busH)
         dst.set(x.toInt(), y.toInt(), x.toInt() + busW, y.toInt() + busH)
