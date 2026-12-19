@@ -123,7 +123,7 @@ def render_near(seed):
         m.street_lamp(cv, lx, P, cfg)
     for k, px in enumerate(range(120, WORLD_W - 20, 140)):
         px += int(rng.integers(-20, 20))
-        if all(abs(px - lx) > 14 for lx in lamps) and not (v.BUS_STOP_X - 30 < px < v.BUS_STOP_X + 80):
+        if all(abs(px - lx) > 14 for lx in lamps) and not (v.BUS_STOP_X - 30 < px < v.BUS_STOP_X + v.BUS_STOP_W + 16):
             (m.hydrant if k % 3 == 0 else m.trash_can)(cv, px)
     v.bus_stop_front(cv, v.BUS_STOP_X)
     # lamp posts and kerb props are drawn again in front of the people walking by
@@ -147,7 +147,7 @@ def render_near(seed):
     meta = dict(world_w=WORLD_W, height=H, walk_top=m.WALK_TOP, curb_top=m.CURB_TOP, road_top=m.ROAD_TOP,
                 feet_y=m.CURB_TOP - 14, lamps=lamps, signs=signs,
                 doors=[d for d in cv.doors if d["x"] >= 0 and d["x"] + d["w"] <= WORLD_W], manholes=manholes, manhole_y=584, far_w=FAR_W,
-                alley=alley_meta, bus_stop=dict(x0=v.BUS_STOP_X, x1=v.BUS_STOP_X + 64, sign_x=v.BUS_STOP_X - 12,
+                alley=alley_meta, bus_stop=dict(x0=v.BUS_STOP_X, x1=v.BUS_STOP_X + v.BUS_STOP_W, sign_x=v.BUS_STOP_X - 12,
                                                 sign_y=m.WALK_TOP - 70), office_door=OFFICE_DOOR_IDX(cv))
     return rgba, front, meta
 

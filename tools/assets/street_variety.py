@@ -32,43 +32,120 @@ def E(cv, x0, y0, x1, y1, col, k=1.0):
     cv.r(x0, y0, x1, y1, C(col) * k, layer="emi")
 
 
-# ------------------------------------------------------------------ people, as little silhouettes
-PEOPLE = {
-    # standing, facing us (7 x 15)
-    "stand": ["..###..", ".#####.", ".#####.", "..###..", "...#...", ".#####.", "#######", "#######",
-              "#.###.#", "#.###.#", "..###..", "..###..", "..###..", "..#.#..", "..#.#.."],
-    # standing in a fedora (9 x 16)
-    "hat": ["...###...", "..#####..", "#########", "...###...", "...###...", "....#....", "..#####..", ".#######.",
-            ".#######.", ".#.###.#.", ".#.###.#.", "...###...", "...###...", "...###...", "...#.#...", "...#.#..."],
-    # sitting side-on at a table, facing right (12 x 12)
-    "sit": [".###........", "#####.......", "#####.......", ".###........", "..##........", ".####.......",
-            "######......", "######.#####", "#####...#...", "#####...#...", "##..#...#...", "##..#...#..."],
-    # seen from behind on a stool or a chair (7 x 11)
-    "back": ["..###..", ".#####.", ".#####.", "..###..", ".#####.", "#######", "#######", "#######",
-             ".#####.", "..#.#..", "..#.#.."],
-    # leaning on the window frame, smoking (8 x 15)
-    "lean": ["..###...", ".#####..", ".#####..", "..###...", "...#....", ".#####..", "########", "#######.",
-             "#.####..", "#.###...", "..###...", "..###...", "..###...", "..#.#...", "..#.#..."],
-}
+# ------------------------------------------------------------------ people, as backlit figures
+# Each pose is a list of soft shapes in body units: x across (+ is the way they face), y up from the
+# feet, 1.0 = their height. They are rendered at 4x and averaged down, so a 25 px figure still has a
+# real head, shoulders and arms instead of a block of doubled pixels.
+def _pose(kind):
+    S = []                                     # ("e", cx, cy, rx, ry) or ("c", [(x, y), ...], r)
+    def stand_body(coat=0.45, arms=True):
+        S.append(("e", 0.0, 0.925, 0.060, 0.072))                   # head
+        S.append(("c", [(0, 0.86), (0, 0.83)], 0.030))              # neck
+        S.append(("c", [(-0.105, 0.79), (0.105, 0.79)], 0.040))      # shoulders
+        S.append(("c", [(0, 0.76), (0, 0.58)], 0.105))              # chest
+        S.append(("c", [(0, 0.58), (0, coat)], 0.095))              # coat / hips
+        S.append(("c", [(-0.045, 0.47), (-0.05, 0.03)], 0.042))     # legs
+        S.append(("c", [(0.045, 0.47), (0.05, 0.03)], 0.042))
+        if arms:
+            S.append(("c", [(-0.14, 0.78), (-0.165, 0.62), (-0.16, 0.47)], 0.034))
+            S.append(("c", [(0.14, 0.78), (0.165, 0.62), (0.16, 0.47)], 0.034))
+    if kind == "stand":
+        stand_body()
+    elif kind == "hat":
+        stand_body(coat=0.30)
+        S.append(("c", [(0, 0.56), (0, 0.30)], 0.11))               # long coat
+        S.append(("e", 0.0, 0.962, 0.125, 0.016))                    # brim
+        S.append(("e", 0.0, 0.99, 0.068, 0.038))                     # crown
+    elif kind == "lean":                       # one arm up on the frame, the other hand at the mouth
+        stand_body(arms=False)
+        S.append(("c", [(0.14, 0.78), (0.21, 0.88), (0.24, 1.0)], 0.032))
+        S.append(("c", [(-0.14, 0.78), (-0.15, 0.66), (0.02, 0.87)], 0.032))
+    elif kind in ("back", "back_hat"):         # seated, seen from behind: head and shoulders over a chair
+        if kind == "back_hat":
+            S.append(("e", 0.0, 0.705, 0.12, 0.015))
+            S.append(("e", 0.0, 0.73, 0.066, 0.034))
+        S.append(("e", 0.0, 0.66, 0.064, 0.074))
+        S.append(("c", [(-0.12, 0.565), (0.12, 0.565)], 0.048))
+        S.append(("c", [(0, 0.55), (0, 0.30)], 0.12))
+        S.append(("c", [(-0.15, 0.55), (-0.17, 0.40)], 0.038))
+        S.append(("c", [(0.15, 0.55), (0.17, 0.40)], 0.038))
+    elif kind == "sit":                        # side-on at a table, facing +x
+        S.append(("e", 0.03, 0.665, 0.058, 0.070))
+        S.append(("c", [(0, 0.58), (-0.03, 0.30)], 0.085))           # back
+        S.append(("c", [(-0.02, 0.28), (0.20, 0.28)], 0.055))        # thigh
+        S.append(("c", [(0.21, 0.27), (0.22, 0.02)], 0.040))         # shin
+        S.append(("c", [(0.0, 0.55), (0.10, 0.43), (0.25, 0.44)], 0.032))  # forearm on the table
+        S.append(("c", [(0.24, 0.425), (0.55, 0.425)], 0.014))       # table top
+        S.append(("c", [(0.46, 0.42), (0.46, 0.0)], 0.016))          # table leg
+        S.append(("c", [(-0.10, 0.50), (-0.10, 0.0)], 0.014))        # chair back leg
+    return S
 
 
-def person(cv, x, foot_y, kind="stand", col=INK, scale=1, clip=None):
-    """Draws a silhouette with its feet on foot_y, left edge at x, kept inside clip (x0, y0, x1, y1)."""
-    rows = PEOPLE[kind]
-    h = len(rows) * scale
-    cx0, cy0, cx1, cy1 = clip if clip else (-10 ** 6, -10 ** 6, 10 ** 6, 10 ** 6)
-    for r, row in enumerate(rows):
-        for c, ch in enumerate(row):
-            if ch == "#":
-                a0, b0 = max(cx0, x + c * scale), max(cy0, foot_y - h + r * scale)
-                a1, b1 = min(cx1, x + (c + 1) * scale), min(cy1, foot_y - h + (r + 1) * scale)
-                if a1 > a0 and b1 > b0:
-                    cv.r(a0, b0, a1, b1, col, layer="emi")
-    return len(rows[0]) * scale, h
+POSE_W = {"back_hat": 0.42, "stand": 0.40, "hat": 0.30, "lean": 0.62, "back": 0.42, "sit": 0.80}
 
 
-def pw(kind, scale):
-    return len(PEOPLE[kind][0]) * scale
+def _seg_dist(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    t = np.clip(((px - ax) * dx + (py - ay) * dy) / max(1e-9, dx * dx + dy * dy), 0, 1)
+    return np.hypot(px - ax - t * dx, py - ay - t * dy)
+
+
+SHOW_PEOPLE = False       # people behind the glass are switched off for now; flip to bring them back
+
+
+def person(cv, cx, foot_y, kind="stand", height=26, clip=None, face=1, tint=None, rim=None):
+    """A backlit figure, feet on foot_y, centred on cx, `height` pixels tall, cut to clip (x0, y0, x1, y1).
+    tint is the figure's colour (dark, a little of the room in it); rim lights its edge.
+    Returns where the mouth is, for a cigarette."""
+    if not SHOW_PEOPLE:
+        return None
+    SS = 4
+    hgt = float(height)
+    half = 0.65 * hgt
+    x0, x1 = int(math.floor(cx - half)), int(math.ceil(cx + half))
+    y0, y1 = int(math.floor(foot_y - 1.05 * hgt)), int(math.ceil(foot_y + 1))
+    if clip:
+        x0, y0 = max(x0, int(clip[0])), max(y0, int(clip[1]))
+        x1, y1 = min(x1, int(clip[2])), min(y1, int(clip[3]))
+    x0, y0 = max(x0, 0), max(y0, 0)
+    x1, y1 = min(x1, cv.emi.shape[1]), min(y1, cv.emi.shape[0])
+    if x1 <= x0 or y1 <= y0:
+        return None
+    xs = (np.arange((x1 - x0) * SS) + 0.5) / SS + x0
+    ys = (np.arange((y1 - y0) * SS) + 0.5) / SS + y0
+    X, Y = np.meshgrid(xs, ys)
+    U = (X - cx) / hgt * face                     # body units
+    V = (foot_y - Y) / hgt
+    inside = np.zeros_like(U, bool)
+    for s in _pose(kind):
+        if s[0] == "e":
+            _, ex, ey, rx, ry = s
+            inside |= ((U - ex) / rx) ** 2 + ((V - ey) / ry) ** 2 <= 1
+        else:
+            _, pts, r = s
+            for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
+                inside |= _seg_dist(U, V, ax, ay, bx, by) <= r
+    a = inside.reshape(y1 - y0, SS, x1 - x0, SS).mean(axis=(1, 3))[..., None]
+    if not a.any():
+        return None
+    body = np.array(tint if tint is not None else (10, 9, 12), float)
+    reg = cv.emi[y0:y1, x0:x1]
+    if rim is not None:                              # the room light catching the edge of the figure
+        edge = a * (1 - a) * 4
+        reg += np.array(rim, float) * 0.35 * edge
+    cv.emi[y0:y1, x0:x1] = reg * (1 - a) + body * a
+    cv.alb[y0:y1, x0:x1] *= (1 - a)
+    mx = cx + face * 0.04 * hgt
+    return int(round(mx)), int(round(foot_y - 0.89 * hgt))
+
+
+def pw(kind, height):
+    return POSE_W[kind] * height
+
+
+def shade_of(wc, k=0.10):
+    """Figure colour: nearly black, with a little of the room light in it."""
+    return np.array(wc, float) * k + 6
 
 
 # ------------------------------------------------------------------ what's inside a lit window
@@ -83,6 +160,9 @@ def room(cv, rng, gx0, gy0, gx1, gy1, wc):
     kind = rng.choice(["picture", "lamp", "sit", "two", "tv", "shelf", "kitchen", "laundry", "stand", "empty"],
                       p=[0.1, 0.12, 0.12, 0.08, 0.12, 0.1, 0.08, 0.06, 0.1, 0.12])
     cx = gx0 + w // 2
+    ph = max(18, int(round(h * 1.15)))                          # a grown-up, for this window
+    tint, rim = shade_of(wc), np.array(wc, float)
+    clip = (gx0, gy0, gx1, gy1)
     if kind == "picture":
         px = gx0 + rng.integers(1, max(2, w - 7))
         E(cv, px, gy0 + 4, px + 6, gy0 + 9, wc, 0.4)
@@ -92,17 +172,21 @@ def room(cv, rng, gx0, gy0, gx1, gy1, wc):
         E(cv, lx, gy0, lx + 1, gy0 + h // 3, INK)
         E(cv, lx - 1, gy0 + h // 3, lx + 2, gy0 + h // 3 + 2, "#fff0c0", 1.6)
     elif kind == "sit":                                          # someone at a table
-        clip = (gx0, gy0, gx1, gy1)
-        if w >= 24:
-            sx = gx0 + rng.integers(0, w - 24 + 1)
-            person(cv, sx, gy1 + 2, "sit", scale=2, clip=clip)
-            E(cv, sx + 17, gy1 - 9, sx + 20, gy1 - 7, "#ffe8c0", 0.9)    # a cup on the table
+        fy = gy1 + int(h * 0.2)
+        if w >= pw("sit", ph) * 0.8:
+            face = 1 if rng.random() < 0.5 else -1
+            sx = gx0 + w * rng.uniform(0.3, 0.45) if face > 0 else gx1 - w * rng.uniform(0.3, 0.45)
+            person(cv, sx, fy, "sit", ph, clip, face, tint, rim)
+            tx = sx + face * 0.42 * ph                                 # a cup on the table
+            ty = fy - 0.425 * ph
+            if SHOW_PEOPLE:
+                E(cv, int(tx) - 1, int(ty) - 3, int(tx) + 2, int(ty) - 1, "#ffe8c0", 0.9)
         else:
-            person(cv, gx0 + (w - 14) // 2, gy1 + 4, "back", scale=2, clip=clip)
+            person(cv, cx, gy1 + int(h * 0.25), "back", ph, clip, 1, tint, rim)
     elif kind == "two":                                          # two people talking
-        clip = (gx0, gy0, gx1, gy1)
-        person(cv, gx0 - 3, gy1 + 10, "stand", scale=2, clip=clip)
-        person(cv, gx1 - 15, gy1 + 10, "hat", scale=2, clip=clip)
+        fy = gy1 + int(h * 0.45)
+        person(cv, gx0 + w * 0.22, fy, "stand", ph, clip, 1, tint, rim)
+        person(cv, gx1 - w * 0.22, fy, "hat", int(ph * 1.04), clip, -1, tint, rim)
     elif kind == "tv":                                           # blue flicker from a set in the corner
         cv.emi[gy0:gy1, gx0:gx1] *= 0.35
         tx = gx0 + 1 if rng.random() < 0.5 else gx1 - 6
@@ -110,7 +194,7 @@ def room(cv, rng, gx0, gy0, gx1, gy1, wc):
         for y in range(gy0, gy1):
             cv.emi[y, gx0:gx1] += C("#4070c0") * 0.25 * (1 - abs(y - floor) / h)
         E(cv, gx0 + 1, floor - 4, gx1 - 1, floor, INK)                # couch back
-        person(cv, cx - 7, gy1 + 6, "back", scale=2, clip=(gx0, gy0, gx1, gy1))
+        person(cv, cx, gy1 + int(h * 0.3), "back", ph, clip, 1, (6, 8, 14), C("#80a8ff"))
     elif kind == "shelf":
         for y in range(gy0 + 3, floor - 1, 5):
             E(cv, gx0, y, gx1, y + 1, wc, 0.3)
@@ -129,10 +213,11 @@ def room(cv, rng, gx0, gy0, gx1, gy1, wc):
             E(cv, x, gy0 + 4, x + 3, gy0 + 4 + rng.integers(4, 9), rng.choice(["#f0f0f0", "#c04040", "#4060c0", "#e0c060"]), 0.6)
     elif kind == "stand":                                        # someone at the window, looking down at the street
         k = "lean" if rng.random() < 0.5 else ("hat" if rng.random() < 0.4 else "stand")
-        sx = gx0 + rng.integers(-2, max(-1, w - pw(k, 2) + 3))
-        person(cv, sx, gy1 + 12, k, scale=2, clip=(gx0, gy0, gx1, gy1))
-        if k == "lean":                                           # cigarette ember
-            cv.p(sx + 14, gy1 + 12 - 17, (255, 140, 60), layer="emi")
+        face = 1 if rng.random() < 0.5 else -1
+        sx = gx0 + w * rng.uniform(0.3, 0.7)
+        mouth = person(cv, sx, gy1 + int(h * 0.45), k, ph, clip, face, tint, rim)
+        if k == "lean" and mouth and gx0 <= mouth[0] < gx1 and gy0 <= mouth[1] < gy1:   # cigarette ember
+            cv.p(mouth[0] + face, mouth[1] + 1, (255, 140, 60), layer="emi")
     # dressing on top: curtains, blinds or a half-pulled shade
     dress = rng.random()
     if dress < 0.3:
@@ -257,7 +342,7 @@ def office_floor(cv, P, x, y, ww, wh, lit, rng):
             E(cv, dx, gy1 - 5, dx + 12, gy1 - 4, wc, 0.3)
             E(cv, dx + 7, gy1 - 9, dx + 11, gy1 - 6, "#304050")
             if rng.random() < 0.25:
-                person(cv, dx, gy1 + 4, "back", scale=2, clip=(gx0, gy0, gx1, gy1))
+                person(cv, dx + 4, gy1 + int(wh * 0.25), "back", int(wh * 1.1), (gx0, gy0, gx1, gy1), 1, shade_of(wc), wc)
         cv.light(x + ww / 2, y + wh + 4, wc, 40, 0.3)
     else:
         cv.r(gx0, gy0, gx1, gy1, P["win_off"])
@@ -524,10 +609,8 @@ def display(cv, rng, P, kind, a, b, gy0, gy1, sc):
             E(cv, x + 3, floor - 4, x + 11, floor - 3, INK)
             E(cv, x + 6, floor - 3, x + 8, gy1, INK)
             if rng.random() < 0.6:
-                person(cv, x, floor - 2, "back", scale=2, clip=(a, gy0, b, gy1))
-                if rng.random() < 0.5:
-                    E(cv, x - 1, floor - 24, x + 15, floor - 22, INK)  # hat brim
-                    E(cv, x + 3, floor - 28, x + 11, floor - 24, INK)
+                person(cv, x + 7, floor + 16, "back_hat" if rng.random() < 0.5 else "back", 60,
+                       (a, gy0, b, gy1), 1, shade_of(sc), sc)
         for x in range(a + 6, b - 4, 14):                             # pendant lamps
             E(cv, x, gy0, x + 1, gy0 + 10, INK)
             E(cv, x - 2, gy0 + 10, x + 3, gy0 + 13, "#fff4d0", 1.5)
@@ -557,9 +640,12 @@ def display(cv, rng, P, kind, a, b, gy0, gy1, sc):
                         cv.p(x + 10 + xx, floor - 8 + yy, C("#203040") if d > 6 else C("#4a88b8") * (0.8 + 0.3 * ((xx + yy) % 3 == 0)), layer="emi")
         for x in range(a + 3, b - 6, 16):                             # tube lights
             E(cv, x, gy0 + 1, x + 10, gy0 + 2, "#ffffff", 1.6)
-        sx = a + rng.integers(0, max(1, w - 36))                      # someone standing, folding laundry
-        person(cv, sx, gy1 + 6, "stand", scale=4, clip=(a, gy0, b, gy1))
-        E(cv, sx + 18, floor - 40, sx + 34, floor - 36, "#f0f0e0", 0.9)
+        sx = a + 14 + rng.integers(0, max(1, w - 44))                 # someone standing, folding laundry
+        person(cv, sx, gy1 + 12, "stand", 66, (a, gy0, b, gy1), 1, shade_of(C("#cfe8f0"), 0.12), C("#e8f4ff"))
+        bx = a + 3 if sx > a + w // 2 else b - 19                      # a laundry basket on a machine
+        E(cv, bx, floor - 36, bx + 16, floor - 28, "#c8a060", 0.7)
+        for k in range(bx + 1, bx + 15, 3):
+            E(cv, k, floor - 38, k + 2, floor - 35, rng.choice(["#f0f0f0", "#c04040", "#4060c0"]), 0.7)
     elif kind == "bar":
         for x in range(a + 2, b - 6, 9):                              # bottles on the back bar
             E(cv, x, gy0 + 10, x + 2, gy0 + 18, rng.choice(["#60a040", "#c08030", "#c0c0d0"]), 0.6)
@@ -567,7 +653,8 @@ def display(cv, rng, P, kind, a, b, gy0, gy1, sc):
         E(cv, a, floor - 12, b, floor - 9, "#3a1810", 0.9)
         for x in range(a + 2, b - 14, 18):
             if rng.random() < 0.7:
-                person(cv, x, floor - 6, "back", scale=2, clip=(a, gy0, b, gy1))
+                person(cv, x + 7, floor + 14, "back_hat" if rng.random() < 0.4 else "back", 60,
+                       (a, gy0, b, gy1), 1, shade_of(sc, 0.06), sc)
         # neon beer signs hanging in the glass
         nx = a + w // 2 - 8
         ring = C("#2ae0ff")
@@ -714,7 +801,7 @@ def storefront(cv, cfg, P, x0, x1, gf_top, base, kind, stairs=False):
             g = FONT.get(ch, [])
             for r, row in enumerate(g):
                 for c, v in enumerate(row):
-                    if v == "1" and rng.random() < 0.8:
+                    if v == "1" and rng.random() < 0.96:
                         cv.r(tx + i * 8 + c * 2, sb0 + 2 + r * 2, tx + i * 8 + c * 2 + 2, sb0 + 4 + r * 2, C("#c8b890") * 0.6)
     else:
         text(cv, tx, sb0 + 2, word, neon, 2)
@@ -821,9 +908,9 @@ def alley(cv, P, x0, x1, top_l, top_r):
     fx1, _ = P_(x1, m.WALK_TOP, S)
     brick = C("#4e3a3e")
     # ---- the next street, seen through the far end
-    sfar = S * 0.82
+    sfar = S * 0.64
     gy = vy + (m.WALK_TOP - vy) * sfar        # far street's sidewalk line
-    face_top = vy + (m.WALK_TOP - 330 - vy) * sfar
+    face_top = vy + (m.WALK_TOP - 420 - vy) * sfar
     for y in range(int(face_top), int(gy)):
         for x in range(int(fx0), int(fx1) + 1):
             v = 0.55 if (y % 2 == 0 or (x + (y // 2) * 2) % 5 == 0) else 0.7
@@ -834,15 +921,32 @@ def alley(cv, P, x0, x1, top_l, top_r):
                 E(cv, wx, wy, wx + 3, wy + 5, rng.choice(ROOM_COLS), 0.6)
             else:
                 cv.r(wx, wy, wx + 3, wy + 5, P["win_off"])
-    sx = int(fx0) + 4                                           # a shop glowing at street level
-    E(cv, sx, gy - 12, int(fx1) - 4, gy - 3, "#ffb060", 0.8)
-    E(cv, sx + 2, gy - 15, int(fx1) - 6, gy - 13, "#2ae0ff", 1.2)
-    cv.light((fx0 + fx1) / 2, gy - 6, "#ffb060", 30, 0.8)
-    for y in range(int(gy), int(fy)):                           # its wet road, catching the light
-        t = (y - gy) / max(1, fy - gy)
+    sx = int(fx0) + 4                                           # a late shop at street level, lights low
+    for x in range(sx, int(fx1) - 4):
+        k = 0.12 if (x - sx) % 7 == 6 else 0.32                   # glass panes with dark mullions
+        E(cv, x, gy - 11, x + 1, gy - 3, "#ffb060", k)
+    E(cv, sx + 2, gy - 14, int(fx1) - 6, gy - 13, "#2ae0ff", 0.55)
+    cv.light((fx0 + fx1) / 2, gy - 6, "#ffb060", 22, 0.3)
+    # the next street: far sidewalk, kerb, asphalt with a dashed centre line, near kerb, then our side
+    road0, road1 = int(gy) + 2, int(fy) - 2
+    for y in range(int(gy), int(fy)):
         for x in range(int(fx0), int(fx1) + 1):
-            cv.p(x, y, C("#2a2834") * (0.8 + 0.2 * ((x + y) % 2)))
-        cv.wet[y, max(0, int(fx0)):int(fx1) + 1] = 0.9
+            if y < road0 or y >= road1:                            # sidewalks: pale concrete slabs
+                col = C("#6a6676") * (0.75 + 0.1 * ((x // 4 + y) % 2))
+            else:                                                  # asphalt, much darker and glossy
+                col = C("#121218") * (0.85 + 0.15 * ((x + y) % 2))
+            cv.p(x, y, col)
+        if road0 <= y < road1:
+            cv.wet[y, max(0, int(fx0)):int(fx1) + 1] = 1.0
+    for x in range(int(fx0), int(fx1) + 1):                        # kerb edges
+        cv.p(x, road0 - 1, C("#9a96a6"))
+        cv.p(x, road1, C("#9a96a6"))
+    my = (road0 + road1) // 2
+    for x in range(int(fx0) + 1, int(fx1), 6):                     # centre line
+        cv.r(x, my, x + 3, my + 1, C("#d8b040"))
+    # a car going by over there: lights smeared on the wet asphalt
+    E(cv, int(fx0) + 5, road1 - 3, int(fx0) + 7, road1 - 1, "#ff3040", 1.4)
+    cv.light(int(fx0) + 6, road1 - 1, "#ff3040", 10, 0.6)
     lx = int(fx1) - 8                                           # a street lamp over there
     line(cv, lx, gy, lx, gy - 28, (40, 40, 48))
     E(cv, lx - 2, gy - 30, lx + 2, gy - 28, "#60e0ff", 1.5)
@@ -940,6 +1044,104 @@ def alley(cv, P, x0, x1, top_l, top_r):
             if k_ == 0 and k % 9 == 4 and 4 < k < n - 6:
                 cv.r(a[0] + k, a[1] + sag + 1, a[0] + k + 5, a[1] + sag + 9,
                      rng.choice(["#c0c0c8", "#902030", "#304a80", "#c8a040"]))
+    # ---- graffiti sprayed on both walls, mapped onto the bricks in perspective
+    K = 60.0                                                     # texture pixels per unit of depth (1/s - 1)
+    def spray(side, word, u0, hm_base, size, fill, edge):
+        tw = len(word) * 4 * size + 4
+        th = 5 * size + 4 + 8
+        fillm = np.zeros((th, tw), bool)
+        for i, ch in enumerate(word):
+            g = FONT.get(ch, [])
+            for r_, row in enumerate(g):
+                for c_, v_ in enumerate(row):
+                    if v_ == "1":
+                        ox = 2 + i * 4 * size + c_ * size + int(rng.integers(-1, 2) * (r_ == 0))
+                        oy = 2 + r_ * size + (i % 2)                 # letters bob up and down
+                        fillm[oy:oy + size, ox:ox + size] = True
+        out_m = np.zeros_like(fillm)                              # outline: the fill grown by one pixel
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                out_m |= np.roll(np.roll(fillm, dy, 0), dx, 1)
+        for x in rng.integers(2, tw - 2, 4):                      # drips
+            ys = np.nonzero(fillm[:, x])[0]
+            if len(ys):
+                out_m[ys[-1]:ys[-1] + int(rng.integers(3, 8)), x] = True
+        xe = x0 if side == 0 else x1
+        lo, hi = sorted((xe, cx + (xe - cx) * S))
+        for x in range(int(lo), int(hi) + 1):
+            s = (x - cx) / (xe - cx)
+            if not (S <= s <= 1):
+                continue
+            u = int((1 / s - 1) * K - u0)
+            if not 0 <= u < tw:
+                continue
+            if side == 1:                                         # right wall reads from the far end toward us
+                u = tw - 1 - u
+            for v in range(th):
+                if not out_m[v, u]:
+                    continue
+                hm = hm_base - (th - v)
+                y = int(round(vy + (hm - vy) * s))
+                col = fill if fillm[v, u] else edge
+                cv.p(x, y, C(col) * (0.55 + 0.45 * s), 0.85)
+    spray(0, "NOIR", 2, m.WALK_TOP - 6, 4, "#e83a8a", "#101018")
+    spray(0, "RATS", 78, m.WALK_TOP - 70, 2, "#40d0c0", "#f0f0e0")
+    spray(1, "KING", 4, m.WALK_TOP - 14, 3, "#f0c030", "#2a1a40")
+    spray(1, "SOUL", 72, m.WALK_TOP - 8, 2, "#d0d0e0", "#c02040")
+
+    # ---- junk along the alley, drawn far to near so the near things overlap
+    def at(xm, s):                                              # floor point under mouth position xm, depth s
+        return cx + (xm - cx) * s, vy + (m.WALK_TOP - vy) * s
+    def box(xm, s, w, h, col, lid=None):
+        x_, y_ = at(xm, s)
+        w_, h_ = w * s, h * s
+        cv.r(x_, y_ - h_, x_ + w_, y_, C(col) * 0.85)
+        cv.r(x_, y_ - h_, x_ + w_, y_ - h_ + max(1, h_ * 0.12), C(lid or col) * 1.2)   # lit top edge
+        cv.r(x_ + w_ - max(1, w_ * 0.15), y_ - h_, x_ + w_, y_, C(col) * 0.55)         # shaded side
+        return x_, y_, w_, h_
+    def ac_unit(side, s, hm):                                   # window units humming on the right wall
+        x_, y_ = wall_pt(side, s, hm)
+        w_ = 12 * s
+        cv.r(x_ - w_, y_, x_, y_ + 9 * s, (88, 92, 100))
+        for k in range(int(y_ + 2 * s), int(y_ + 8 * s), 2):
+            cv.r(x_ - w_ + 1, k, x_ - 1, k + 1, (50, 52, 60))
+        cv.r(x_ - w_ * 0.5, y_ + 9 * s, x_ - w_ * 0.5 + 1, y_ + 9 * s + 6, (90, 110, 130), 0.5)   # drip
+    ac_unit(1, 0.82, m.WALK_TOP - 170)
+    ac_unit(1, 0.55, m.WALK_TOP - 240)
+    ac_unit(1, 0.45, m.WALK_TOP - 150)
+    # far end: a blue dumpster and a pile of bags
+    box(x1 - 40, 0.42, 34, 26, "#284a78", "#3a5e90")
+    for k, (xm, w) in enumerate(((x0 + 22, 10), (x0 + 30, 12), (x0 + 26, 9))):
+        x_, y_ = at(xm, 0.45)
+        cv.r(x_, y_ - 7 * 0.45 - k, x_ + w * 0.45, y_, (18, 18, 24))
+    # a mattress and a stack of pallets leaning on the left wall
+    x_, y_ = at(x0 + 6, 0.55)
+    cv.r(x_, y_ - 40 * 0.55, x_ + 9, y_, (150, 140, 120))
+    for k in range(int(y_ - 40 * 0.55) + 2, int(y_), 3):
+        cv.p(x_ + 2 + (k % 5), k, (110, 100, 86))
+    cv.r(x_ + 1, y_ - 14, x_ + 5, y_ - 10, (96, 70, 50), 0.6)       # a stain
+    for k in range(4):                                          # pallets stacked flat
+        x2, y2 = at(x0 + 18, 0.62)
+        cv.r(x2, y2 - (k + 1) * 4 * 0.62, x2 + 30 * 0.62, y2 - (k + 1) * 4 * 0.62 + 2, (122, 92, 56))
+    # crates and cardboard on the right, by the back door
+    x3, y3, w3, h3 = box(x1 - 36, 0.74, 20, 16, "#7a5a34")
+    box(x1 - 33, 0.74, 14, 12, "#6a4a2c")
+    cv.r(x3 + 2, y3 - h3 - 12 * 0.74, x3 + 2 + 14 * 0.74, y3 - h3, (70, 50, 30))   # one more on top
+    box(cx - 30, 0.8, 22, 4, "#9a8060")                         # a flattened box in the wet
+    # two dented cans, one lid off, near the mouth on the left
+    for xm, lid in ((x0 + 56, True), (x0 + 70, False)):
+        x_, y_, w_, h_ = box(xm, 0.9, 11, 18, "#5a5e66", "#7a7e88")
+        if not lid:
+            cv.r(x_ - 3, y_ - 2, x_ + w_ - 2, y_, (110, 114, 122))
+    # newspapers blown against the gutter, and a rat
+    for xm, s in ((cx - 12, 0.95), (cx + 18, 0.75), (cx + 6, 0.6)):
+        x_, y_ = at(xm, s)
+        cv.r(x_, y_ - 1, x_ + 6 * s, y_, (170, 168, 156))
+    x_, y_ = at(cx + 10, 0.88)
+    cv.r(x_, y_ - 3, x_ + 5, y_, (16, 14, 16))
+    cv.r(x_ + 5, y_ - 2, x_ + 7, y_ - 1, (16, 14, 16))
+    cv.r(x_ - 4, y_ - 1, x_, y_, (40, 30, 30))
+    cv.p(x_ + 6, y_ - 3, (200, 60, 60), layer="emi")
     return dict(x0=int(x0), x1=int(x1), far_x0=int(fx0), far_x1=int(fx1), far_y=int(fy))
 
 
@@ -967,35 +1169,44 @@ def manhole(cv, mx, my, road):
 
 
 # ------------------------------------------------------------------ bus stop + bus
-BUS_STOP_X = 836          # left edge of the shelter, in world pixels
+BUS_STOP_X = 790          # left edge of the shelter, in world pixels
+BUS_STOP_W = 128          # shelter width: room for a crowd and for the bus's two doors
 
 
 def bus_stop_back(cv, x):
-    """The parts of the stop that stand behind people: the lit ad panel and the bench."""
+    """The parts of the stop that stand behind people: glass, a route map, the lit ad panel and benches."""
+    W_ = BUS_STOP_W
     y_top = m.WALK_TOP - 34
-    # back wall: dark glass with the poster lightbox at the right end
-    cv.r(x + 2, y_top, x + 46, m.CURB_TOP - 30, (20, 26, 34), 0.5)
-    cv.r(x + 46, y_top, x + 64, m.CURB_TOP - 26, (30, 30, 36))
-    E(cv, x + 48, y_top + 3, x + 62, m.CURB_TOP - 29, "#f0d8ff", 0.75)
-    E(cv, x + 50, y_top + 8, x + 60, y_top + 22, "#ff2aa0", 0.9)            # the poster: a face in pink
-    E(cv, x + 52, y_top + 11, x + 58, y_top + 18, "#2a0a20", 1.0)
-    E(cv, x + 50, y_top + 28, x + 60, y_top + 31, "#202030", 1.0)
-    cv.light(x + 55, m.WALK_TOP + 6, "#f0c8ff", 34, 0.7)
-    # bench
-    cv.r(x + 6, m.CURB_TOP - 30, x + 42, m.CURB_TOP - 27, (90, 70, 50))
-    cv.r(x + 6, m.CURB_TOP - 27, x + 42, m.CURB_TOP - 26, (40, 30, 24))
-    for lx in (x + 8, x + 38):
-        cv.r(lx, m.CURB_TOP - 26, lx + 2, m.CURB_TOP - 18, (30, 30, 34))
+    ad = x + W_ - 18
+    cv.r(x + 2, y_top, ad, m.CURB_TOP - 30, (20, 26, 34), 0.5)             # back wall: dark glass
+    for gx in range(x + 2 + 30, ad - 4, 30):                               # glass panel joints
+        cv.r(gx, y_top, gx + 1, m.CURB_TOP - 30, (50, 56, 66))
+    E(cv, x + 8, y_top + 6, x + 24, y_top + 18, "#e0e8f0", 0.35)            # route map, lit from the roof
+    for k in range(3):
+        E(cv, x + 10, y_top + 8 + k * 3, x + 22, y_top + 9 + k * 3, ["#ff4060", "#40a0ff", "#ffd040"][k], 0.6)
+    cv.r(ad, y_top, ad + 18, m.CURB_TOP - 26, (30, 30, 36))               # the lightbox at the right end
+    E(cv, ad + 2, y_top + 3, ad + 16, m.CURB_TOP - 29, "#f0d8ff", 0.75)
+    E(cv, ad + 4, y_top + 8, ad + 14, y_top + 22, "#ff2aa0", 0.9)            # the poster: a face in pink
+    E(cv, ad + 6, y_top + 11, ad + 12, y_top + 18, "#2a0a20", 1.0)
+    E(cv, ad + 4, y_top + 28, ad + 14, y_top + 31, "#202030", 1.0)
+    cv.light(ad + 9, m.WALK_TOP + 6, "#f0c8ff", 34, 0.7)
+    for b0, b1 in ((x + 6, x + 50), (x + 60, ad - 6)):                      # two benches
+        cv.r(b0, m.CURB_TOP - 30, b1, m.CURB_TOP - 27, (90, 70, 50))
+        cv.r(b0, m.CURB_TOP - 27, b1, m.CURB_TOP - 26, (40, 30, 24))
+        for lx in (b0 + 2, b1 - 4):
+            cv.r(lx, m.CURB_TOP - 26, lx + 2, m.CURB_TOP - 18, (30, 30, 34))
 
 
 def bus_stop_front(cv, x):
     """Roof, posts and the sign: they stand in front of the people waiting."""
+    W_ = BUS_STOP_W
     roof_y = m.WALK_TOP - 44
-    cv.r(x - 4, roof_y, x + 68, roof_y + 4, (60, 64, 74))
-    cv.r(x - 4, roof_y, x + 68, roof_y + 1, (120, 124, 136))
-    E(cv, x + 4, roof_y + 4, x + 60, roof_y + 5, "#d0f0ff", 0.8)           # strip light under the roof
-    cv.cones.append((x + 32, roof_y + 5, m.CURB_TOP, 0.35, C("#d0f0ff"), 0.25))
-    for px in (x - 2, x + 64):
+    cv.r(x - 4, roof_y, x + W_ + 4, roof_y + 4, (60, 64, 74))
+    cv.r(x - 4, roof_y, x + W_ + 4, roof_y + 1, (120, 124, 136))
+    E(cv, x + 4, roof_y + 4, x + W_ - 4, roof_y + 5, "#d0f0ff", 0.8)        # strip light under the roof
+    for k in (0.3, 0.7):
+        cv.cones.append((x + W_ * k, roof_y + 5, m.CURB_TOP, 0.35, C("#d0f0ff"), 0.22))
+    for px in (x - 2, x + W_ // 2 - 1, x + W_):
         cv.r(px, roof_y + 4, px + 2, m.CURB_TOP - 1, (50, 54, 62))
         cv.r(px, roof_y + 4, px + 1, m.CURB_TOP - 1, (100, 104, 116))
     sx = x - 12                                                            # the bus stop sign
@@ -1009,7 +1220,8 @@ def bus_stop_front(cv, x):
 
 
 def bus_sprite():
-    """A city bus driving left, two frames: doors shut, doors open. Returns RGBA, front-door and rear-door centres."""
+    """A city bus driving right, two frames: doors shut, doors open. Returns RGBA, front-door and rear-door centres.
+    The body is laid out nose-left and then mirrored, so the lettering is put on after the flip."""
     W_, H_ = 240, 84
     out = np.zeros((H_, W_ * 2, 4), np.uint8)
     for f in range(2):
@@ -1025,14 +1237,6 @@ def bus_sprite():
         img[6, 2:W_ - 2] = C("#ff60b0") * 0.7 + img[6, 2:W_ - 2] * 0.3       # neon rim like the cars
         R(4, 14, 20, 40, (40, 70, 90))                                    # windscreen
         img[15:39, 5:19] += np.linspace(30, 0, 24)[:, None, None]
-        R(6, 8, 62, 14, (20, 14, 6))                                      # destination sign
-        for i, ch in enumerate("12 HARBR"):
-            g = FONT.get(ch)
-            if g:
-                for r_, row in enumerate(g):
-                    for c_, v_ in enumerate(row):
-                        if v_ == "1":
-                            img[8 + r_, 8 + i * 6 + c_ * 1] = C("#ffb020")
         for wx in range(52, W_ - 12, 24):                                 # passenger windows, lit inside
             R(wx, 16, wx + 20, 38, (255, 214, 160))
             img[16:38, wx:wx + 20] *= np.linspace(0.75, 0.55, 22)[:, None, None]
@@ -1052,15 +1256,6 @@ def bus_sprite():
                 R(dx0, 16, dx0 + 3, 68, (90, 110, 120))
                 R(dx0 + 17, 16, dx0 + 20, 68, (90, 110, 120))
                 R(dx0 + 3, 62, dx0 + 17, 64, (60, 50, 40))
-        R(64, 50, 140, 66, "#e8e0d0")                                     # ad on the side
-        R(66, 52, 96, 64, "#c02838")
-        for i, ch in enumerate("CASEFILE"):
-            g = FONT.get(ch)
-            if g:
-                for r_, row in enumerate(g):
-                    for c_, v_ in enumerate(row):
-                        if v_ == "1":
-                            img[55 + r_, 99 + i * 5 + c_] = C("#202020")
         R(0, 54, 4, 60, (255, 250, 220))                                  # headlight
         R(W_ - 4, 50, W_, 58, (255, 40, 50))                              # tail light
         for wcx in (44, 200):                                             # wheels in their arches
@@ -1075,6 +1270,24 @@ def bus_sprite():
                         a[y, x] = 255
         img[70:72, 2:W_ - 2] = np.where(a[70:72, 2:W_ - 2, None] > 0, img[70:72, 2:W_ - 2], (14, 14, 16))
         a[70:72, 2:W_ - 2] = 255
+        img, a = img[:, ::-1].copy(), a[:, ::-1].copy()                  # nose to the right
+        R(W_ - 62, 8, W_ - 6, 14, (20, 14, 6))                            # destination sign
+        for i, ch in enumerate("12 HARBR"):
+            g = FONT.get(ch)
+            if g:
+                for r_, row in enumerate(g):
+                    for c_, v_ in enumerate(row):
+                        if v_ == "1":
+                            img[8 + r_, W_ - 60 + i * 6 + c_] = C("#ffb020")
+        R(100, 50, 176, 66, "#e8e0d0")                                    # ad on the side
+        R(144, 52, 174, 64, "#c02838")
+        for i, ch in enumerate("CASEFILE"):
+            g = FONT.get(ch)
+            if g:
+                for r_, row in enumerate(g):
+                    for c_, v_ in enumerate(row):
+                        if v_ == "1":
+                            img[55 + r_, 102 + i * 5 + c_] = C("#202020")
         out[:, f * W_:(f + 1) * W_, :3] = np.clip(img, 0, 255)
         out[:, f * W_:(f + 1) * W_, 3] = a
-    return out, 34, 160
+    return out, W_ - 34, W_ - 160
