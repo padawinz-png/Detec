@@ -32,8 +32,8 @@ class MainActivity : Activity() {
         tools.addView(toolButton("💡 Suggestions", com.detec.game.ui.Noir.PINK) { SuggestionsDialog.show(this) }, wrapW.apply { marginEnd = dp(8) })
         tools.addView(toolButton("🐞 Debug", com.detec.game.ui.Noir.CYAN) { DebugMenu.show(this) }, wrapW)
         root.addView(tools, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END
-        ).apply { setMargins(dp(12), dp(12), dp(12), dp(12)) })
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END
+        ).apply { setMargins(dp(12), dp(12), dp(12), dp(20)) })
 
         setContentView(root)
         hideSystemBars(root)

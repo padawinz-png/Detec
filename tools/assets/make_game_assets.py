@@ -8,7 +8,9 @@ Writes:
   detective.png  sprite sheet, 8 frames of 32x80: 2 idle (facing camera) + 6 walk (facing right)
   car.png        a car driving left, with its headlight on the left edge
   scene.json     positions the game needs (sidewalk line, lamps, manholes...)
+  (the office behind the first door comes from tools/assets/make_office_assets.py)
 """
+import copy
 import json
 import os
 import sys
@@ -88,6 +90,7 @@ def render_near(seed):
                 signs.append([int(sx), int(sy), 10, int(h)])
     m.paint_street(cv, cfg, P)
     before = np.concatenate([cv.alb, cv.emi], axis=2).copy()
+    n_lights, n_cones = len(cv.lights), len(cv.cones)
     for lx in lamps:
         m.street_lamp(cv, lx, P, cfg)
     for k, px in enumerate(range(120, WORLD_W - 20, 140)):
@@ -96,9 +99,18 @@ def render_near(seed):
             (m.hydrant if k % 3 == 0 else m.trash_can)(cv, px)
     # lamp posts and kerb props are drawn again in front of the people walking by
     front_mask = np.abs(np.concatenate([cv.alb, cv.emi], axis=2) - before).max(axis=2) > 0.5
+    # the front layer is lit on its own, by the street lamps only: shop windows and signs sit
+    # behind the poles, so their light and bloom must not wash over them
+    fcv = copy.copy(cv)
+    fcv.alb = cv.alb * front_mask[..., None]
+    fcv.emi = np.clip(cv.emi - before[..., 3:], 0, None) * front_mask[..., None]   # only their own glow
+    fcv.wet = np.zeros_like(cv.wet)
+    fcv.lights = cv.lights[n_lights:]
+    fcv.cones = cv.cones[n_cones:]
+    fimg = m.post(m.compose(fcv, cfg, P), cfg, P, np.random.default_rng(seed + 1))
     img = m.compose(cv, cfg, P)
     img = m.post(img, cfg, P, rng)
-    front = np.dstack([img, (front_mask * 255).astype(np.uint8)])[:, :WORLD_W]
+    front = np.dstack([fimg, (front_mask * 255).astype(np.uint8)])[:, :WORLD_W]
     alpha = cv.occ.copy()
     alpha[m.WALK_TOP - 2:] = True
     # keep the thin bloom halo around near things so edges don't look cut out

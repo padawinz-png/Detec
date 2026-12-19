@@ -1,0 +1,20 @@
+{
+  "width": 1440,
+  "height": 600,
+  "feet_y": 478,
+  "walk_min": 65,
+  "walk_max": 1375,
+  "door": {
+    "x": 95,
+    "y": 222,
+    "w": 100,
+    "h": 199
+  },
+  "door_floor_y": 421,
+  "sprite_scale": 2,
+  "hall_light": [
+    255,
+    214,
+    150
+  ]
+}

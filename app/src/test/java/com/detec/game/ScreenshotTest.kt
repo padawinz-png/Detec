@@ -60,6 +60,45 @@ class ScreenshotTest {
     }
 
     @Test
+    fun officeVisit() {
+        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        DebugVars.init(act)
+        val g = GameView(act)
+        g.snapshot(1080, 2400, 1f)
+        // the first door on the street leads into the office
+        val p = g.doorScreenPos(0)
+        g.tap(p[0], p[1])
+        val seen = LinkedHashSet<String>()
+        var frames = 0
+        while (frames < 30 * 15 && g.doorStateName != "OFFICE") {
+            val shot = g.snapshot(1080, 2400, 1f / 30f)
+            seen += g.doorStateName
+            if (g.doorStateName == "OFFICE_ARRIVE" && !File(out, "office-arrive.png").exists() && seen.size > 4) {
+                repeat(20) { g.snapshot(1080, 2400, 1f / 30f) }
+                save(g.snapshot(1080, 2400, 1f / 30f), "office-arrive.png")
+            }
+            frames++
+        }
+        assertEquals("OFFICE", g.doorStateName)
+        save(g.snapshot(1080, 2400, 0.5f), "office.png")
+        // walk over to the desk
+        g.tap(1000f, 1900f)
+        save(g.snapshot(1080, 2400, 4f), "office-desk.png")
+        // and back out through the office door
+        g.tap(1000f, 1900f)
+        repeat(30 * 2) { g.snapshot(1080, 2400, 1f / 30f) }
+        g.tap(60f, 1900f)
+        g.snapshot(1080, 2400, 6f)
+        val d = g.officeDoorScreenPos()
+        g.tap(d[0], d[1])
+        frames = 0
+        while (frames < 30 * 20 && g.doorStateName != "NONE") { seen += g.doorStateName; g.snapshot(1080, 2400, 1f / 30f); frames++ }
+        assertEquals("NONE", g.doorStateName)
+        save(g.snapshot(1080, 2400, 0.1f), "office-back-out.png")
+        println("office states: $seen")
+    }
+
+    @Test
     fun windows() {
         val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         DebugMenu.show(act)

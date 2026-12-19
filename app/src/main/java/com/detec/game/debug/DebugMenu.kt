@@ -53,25 +53,20 @@ object DebugMenu {
             setPadding(0, a.dpi(6), 0, a.dpi(8))
         }
         upd.addView(status)
-        val install = Noir.button(a, "Install update", Noir.PINK, filled = true) {}.apply { isEnabled = false; alpha = 0.45f }
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(Noir.button(a, "Check for updates", Noir.CYAN) {
+        // one button: check GitHub, and if there's a newer build, download and install it straight away
+        upd.addView(Noir.button(a, "Check for updates", Noir.CYAN) {
             status.text = "Checking GitHub…"
-            install.isEnabled = false; install.alpha = 0.45f
             Updater.check(a) { r ->
                 when (r) {
                     is Updater.Result.UpToDate -> status.text = "You're up to date. Newest release is build ${r.latest}."
                     is Updater.Result.Error -> status.text = r.message
                     is Updater.Result.Available -> {
-                        status.text = "Build ${r.release.buildNumber} is ready.\n${r.release.notes.take(300)}"
-                        install.isEnabled = true; install.alpha = 1f
-                        install.setOnClickListener { startInstall(a, r.release, status) }
+                        status.text = "Build ${r.release.buildNumber} found. Downloading…"
+                        startInstall(a, r.release, status)
                     }
                 }
             }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = a.dpi(8) })
-        row.addView(install, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        upd.addView(row)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val token = Noir.input(a, "GitHub token (optional, only for a private repo)", password = true).apply {
             setText(Updater.token(a))
         }
@@ -98,7 +93,7 @@ object DebugMenu {
 
     private fun startInstall(a: Activity, r: Updater.Release, status: TextView) {
         if (!a.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(a, "Allow Casefile to install apps, then press Install again.", Toast.LENGTH_LONG).show()
+            Toast.makeText(a, "Allow Casefile to install apps, then press Check for updates again.", Toast.LENGTH_LONG).show()
             a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
             return
         }
@@ -110,7 +105,7 @@ object DebugMenu {
         if (!DebugVars.autoUpdateCheck.value) return
         Updater.check(a) { r ->
             if (r is Updater.Result.Available && !a.isFinishing)
-                Toast.makeText(a, "Update available: build ${r.release.buildNumber}. Open Debug to install.",
+                Toast.makeText(a, "Update available: build ${r.release.buildNumber}. Open Debug and press Check for updates.",
                     Toast.LENGTH_LONG).show()
         }
     }

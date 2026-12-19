@@ -32,6 +32,8 @@ import kotlin.random.Random
  * Bottom up: road, sidewalk, buildings, sky.
  *
  * Tap the sidewalk to walk there. Tap a door to walk to it and go inside; tap again to come out.
+ * The first door on the street is the detective's office: a side-on room you can walk around in,
+ * with its own door on the far left that takes you back out.
  */
 class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     @Volatile private var running = false
@@ -80,6 +82,26 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
     private val signOffUntil = FloatArray(signs.size)
 
+    // ---------- the office (behind the first door) ----------
+    private val officeBmp = load("office.png")
+    private val office = JSONObject(context.assets.open("office.json").bufferedReader().readText())
+    private val officeW = office.getInt("width")
+    private val officeFeet = office.getInt("feet_y")
+    private val officeMin = office.getInt("walk_min").toFloat()
+    private val officeMax = office.getInt("walk_max").toFloat()
+    private val officeScale = office.getInt("sprite_scale")
+    private val officeDoor = office.getJSONObject("door").let { Rect(it.getInt("x"), it.getInt("y"), it.getInt("x") + it.getInt("w"), it.getInt("y") + it.getInt("h")) }
+    private val officeDoorFloor = office.getInt("door_floor_y")
+    private val hallLight = office.getJSONArray("hall_light").let { Color.rgb(it.getInt(0), it.getInt(1), it.getInt(2)) }
+    private val OFFICE_DOOR = 0                   // the first door on the street
+    private var offX = 0f
+    private var offTarget = 0f
+    private val ARRIVE_TIME = 1.5f
+    private val LEAVE_TIME = 1.5f
+    private class Mote(var x: Float, var y: Float, var vx: Float, var vy: Float, var phase: Float)
+    private val motes = ArrayList<Mote>()
+    private var streetFade = 0f                   // black fading off after leaving the office
+
     // ---------- low-res frame buffer ----------
     private var buf: Bitmap? = null
     private var bc: Canvas? = null
@@ -110,7 +132,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private var moving = false
 
     /** Going in and out of doors. */
-    private enum class DoorState { NONE, WALKING, OPENING, ENTERING, CLOSING, INSIDE, OPENING_OUT, EXITING, CLOSING_OUT }
+    private enum class DoorState {
+        NONE, WALKING, OPENING, ENTERING, CLOSING, INSIDE, OPENING_OUT, EXITING, CLOSING_OUT,
+        OFFICE_ARRIVE, OFFICE, OFFICE_WALK, OFFICE_LEAVE,
+    }
+    private val inOffice get() = doorState == DoorState.OFFICE_ARRIVE || doorState == DoorState.OFFICE ||
+        doorState == DoorState.OFFICE_WALK || doorState == DoorState.OFFICE_LEAVE
     private var doorState = DoorState.NONE
     private var doorT = 0f
     private var activeDoor = -1
@@ -214,19 +241,37 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                     }
                 }
                 DoorState.INSIDE -> { doorState = DoorState.OPENING_OUT; doorT = 0f }
+                DoorState.OFFICE, DoorState.OFFICE_WALK -> {
+                    val r = officeDoor
+                    if (wx >= r.left - 10 && wx <= r.right + 10 && wy >= r.top - 8 && wy <= officeFeet + 24) {
+                        offTarget = r.exactCenterX().coerceIn(officeMin, officeMax)
+                        doorState = DoorState.OFFICE_WALK
+                    } else {
+                        doorState = DoorState.OFFICE
+                        offTarget = wx.coerceIn(officeMin, officeMax)
+                    }
+                }
                 else -> Unit
             }
         }
         val dx = dragX
         if (!dx.isNaN() && doorState == DoorState.NONE) targetX = (camX + dx / screenScale).coerceIn(12f, worldW - 12f)
+        if (!dx.isNaN() && doorState == DoorState.OFFICE) offTarget = (camX + dx / screenScale).coerceIn(officeMin, officeMax)
     }
 
     // ---------------------------------------------------------------- update
     private fun update(dt: Float) {
         time += dt
         updateDetective(dt)
+        if (inOffice) {
+            val want = (offX - viewW / 2f).coerceIn(0f, max(0f, (officeW - viewW).toFloat()))
+            camX += (want - camX) * min(1f, dt * 4f)
+            updateMotes(dt)
+            return
+        }
         val want = (detX - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat()))
         camX += (want - camX) * min(1f, dt * 4f)
+        streetFade = max(0f, streetFade - dt / 0.35f)
         updateTraffic(dt)
         updateWeather(dt)
         if (DebugVars.neonFlicker.value) for (i in signs.indices) {
@@ -251,6 +296,31 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 detX = detX.coerceIn(12f, worldW - 12f)
             }
             DoorState.INSIDE -> Unit
+            DoorState.OFFICE, DoorState.OFFICE_WALK -> {
+                val dx = offTarget - offX
+                moving = abs(dx) > 2f
+                if (moving) {
+                    val step = min(abs(dx), DebugVars.walkSpeed.value * officeScale * dt)
+                    offX += step * Math.signum(dx)
+                    walkDist += step / officeScale
+                    facingRight = dx > 0
+                } else if (doorState == DoorState.OFFICE_WALK) {
+                    offX = offTarget
+                    doorState = DoorState.OFFICE_LEAVE; doorT = 0f
+                }
+            }
+            DoorState.OFFICE_ARRIVE, DoorState.OFFICE_LEAVE -> {
+                moving = false
+                doorT += dt
+                if (doorState == DoorState.OFFICE_ARRIVE && doorT >= ARRIVE_TIME) {
+                    doorState = DoorState.OFFICE; doorT = 0f
+                } else if (doorState == DoorState.OFFICE_LEAVE && doorT >= LEAVE_TIME) {
+                    // back on the street, stepping out of the first door
+                    doorState = DoorState.OPENING_OUT; doorT = 0f
+                    streetFade = 1f
+                    camX = (detX - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat()))
+                }
+            }
             else -> {
                 moving = false
                 doorT += dt
@@ -260,13 +330,32 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                     doorState = when (doorState) {
                         DoorState.OPENING -> DoorState.ENTERING
                         DoorState.ENTERING -> DoorState.CLOSING
-                        DoorState.CLOSING -> DoorState.INSIDE
+                        DoorState.CLOSING -> if (activeDoor == OFFICE_DOOR) enterOffice() else DoorState.INSIDE
                         DoorState.OPENING_OUT -> DoorState.EXITING
                         DoorState.EXITING -> DoorState.CLOSING_OUT
                         else -> { activeDoor = -1; DoorState.NONE }
                     }
                 }
             }
+        }
+    }
+
+    private fun enterOffice(): DoorState {
+        offX = officeDoor.exactCenterX()
+        offTarget = offX
+        camX = (offX - viewW / 2f).coerceIn(0f, max(0f, (officeW - viewW).toFloat()))
+        facingRight = true
+        return DoorState.OFFICE_ARRIVE
+    }
+
+    private fun updateMotes(dt: Float) {
+        // dust hanging in the neon light from the window
+        while (motes.size < 40) motes += Mote(rnd.nextFloat() * officeW, 120f + rnd.nextFloat() * 340f,
+            rnd.nextFloat() * 4f - 2f, rnd.nextFloat() * 3f - 1f, rnd.nextFloat() * 6.28f)
+        for (m in motes) {
+            m.x += (m.vx + sin(time * 0.7f + m.phase) * 2f) * dt
+            m.y += (m.vy + sin(time * 0.5f + m.phase * 2f) * 1.5f) * dt
+            if (m.y < 100f || m.y > 470f || m.x < 0f || m.x > officeW) { m.x = rnd.nextFloat() * officeW; m.y = 140f + rnd.nextFloat() * 300f }
         }
     }
 
@@ -366,6 +455,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         val cx = camX.roundToInt()
         val oy = -camYv
         c.drawColor(Color.rgb(10, 6, 20))
+        if (inOffice) {
+            renderOffice(c, cx, oy)
+            if (DebugVars.vignette.value) c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), vignettePaint)
+            dst.set(0, 0, screen.width, screen.height)
+            screen.drawBitmap(b, null, dst, pixelPaint)
+            drawHud(screen)
+            return
+        }
 
         // sky + far skyline (parallax)
         if (DebugVars.parallax.value) {
@@ -412,6 +509,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
         drawRain(c, b)
         if (DebugVars.vignette.value) c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), vignettePaint)
+        if (streetFade > 0f) {
+            solid.color = Color.argb((255 * streetFade).toInt(), 0, 0, 0)
+            c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), solid)
+        }
 
         dst.set(0, 0, screen.width, screen.height)
         screen.drawBitmap(b, null, dst, pixelPaint)
@@ -424,13 +525,109 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             caption.setShadowLayer(0f, 0f, 0f, 0)
             screen.drawText("Rooms come later. Tap to step back out.", screen.width / 2f, screen.height * 0.30f + screen.height / 28f, caption)
         }
+        drawHud(screen)
+    }
+
+    private fun drawHud(screen: Canvas) {
         if (DebugVars.showTouches.value) synchronized(touches) {
             for ((x, y) in touches.values) screen.drawCircle(x, y, screen.height / 30f, touchPaint)
         }
         if (DebugVars.showFps.value) {
             hud.textSize = screen.height / 60f
             screen.drawText("FPS %.0f  x%.1f  v%s  x=%d  %s".format(fps, DebugVars.timeScale.value, BuildConfig.VERSION_NAME,
-                detX.toInt(), doorState.name.lowercase()), 16f, screen.height - hud.textSize, hud)
+                (if (inOffice) offX else detX).toInt(), doorState.name.lowercase()), 16f, hud.textSize * 2.2f, hud)
+        }
+    }
+
+    // ---------------------------------------------------------------- the office
+    private val officeTint = LightingColorFilter(Color.rgb(222, 200, 228), Color.rgb(10, 0, 12))
+
+    private fun renderOffice(c: Canvas, cx: Int, oy: Float) {
+        c.drawBitmap(officeBmp, -cx.toFloat(), oy, pixelPaint)
+        val arriving = doorState == DoorState.OFFICE_ARRIVE
+        val leaving = doorState == DoorState.OFFICE_LEAVE
+        val t = if (arriving) doorT / ARRIVE_TIME else if (leaving) doorT / LEAVE_TIME else 0f
+        // the door to the hall: open while he comes or goes
+        val open = when {
+            arriving -> if (t < 0.7f) 1f else 1f - smooth((t - 0.7f) / 0.25f)
+            leaving -> smooth(t / 0.2f)
+            else -> 0f
+        }
+        val r = officeDoor
+        val left = (r.left - cx).toFloat()
+        if (open > 0f) {
+            solid.color = Color.rgb(Color.red(hallLight) * 2 / 3, Color.green(hallLight) * 2 / 3, Color.blue(hallLight) / 2)
+            c.drawRect(left, r.top + oy, left + r.width(), r.bottom + oy, solid)
+            solid.color = Color.argb(120, 40, 26, 14)            // the hall floor and far wall
+            c.drawRect(left, r.bottom + oy - 22, left + r.width(), r.bottom + oy, solid)
+            glow.shader = RadialGradient(left + r.width() / 2f, r.bottom + oy + 10f, 90f,
+                Color.argb((90 * open).toInt(), Color.red(hallLight), Color.green(hallLight), Color.blue(hallLight)),
+                Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            c.drawOval(left - 50f, r.bottom + oy - 20f, left + r.width() + 50f, r.bottom + oy + 70f, glow)
+            glow.shader = null
+            val w = (r.width() * (1f - open * 0.85f)).roundToInt().coerceAtLeast(1)
+            src.set(r.left, r.top, r.right, r.bottom)
+            dst.set(left.toInt(), (r.top + oy).toInt(), left.toInt() + w, (r.bottom + oy).toInt())
+            spritePaint.colorFilter = LightingColorFilter(0x909090, 0)
+            c.drawBitmap(officeBmp, src, dst, spritePaint)
+            spritePaint.colorFilter = null
+        } else if (doorState == DoorState.OFFICE && abs(r.exactCenterX() - offX) < 120f) {
+            val a = (60 + 50 * sin(time * 4f)).toInt()
+            outline.color = Color.argb(a, 42, 224, 255)
+            c.drawRect(left - 1, r.top + oy - 1, left + r.width(), r.bottom + oy, outline)
+        }
+        if (DebugVars.showDoors.value) {
+            outline.color = Color.argb(200, 255, 220, 0)
+            c.drawRect(left - 10, r.top + oy - 8, left + r.width() + 10, officeFeet + oy + 24, outline)
+        }
+
+        // the detective, twice the street size: the camera's closer in here
+        val p = when {
+            arriving -> smooth(((t - 0.12f) / 0.75f).coerceIn(0f, 1f))
+            leaving -> 1f - smooth(((t - 0.15f) / 0.7f).coerceIn(0f, 1f))
+            else -> 1f
+        }
+        val feet = officeDoorFloor + (officeFeet - officeDoorFloor) * p
+        val depth = 0.9f + 0.1f * p
+        val px = (offX - cx).roundToInt()
+        val py = (feet + oy).roundToInt()
+        solid.color = Color.argb((120 * p).toInt(), 0, 0, 0)
+        tmpF.set(px - 22f * depth, py - 2f, px + 22f * depth, py + 5f)
+        c.drawOval(tmpF, solid)
+        val frame = when {
+            arriving -> (doorT / 0.3f).toInt() % 2
+            leaving -> backFrame + ((doorT / 0.25f).toInt() % 2)
+            moving -> 2 + ((walkDist / 7f).toInt() % 6)
+            else -> (time / 0.9f).toInt() % 2
+        }
+        src.set(frame * spriteW, 0, (frame + 1) * spriteW, spriteH)
+        val w = (spriteW * officeScale * depth).roundToInt()
+        val h = (spriteH * officeScale * depth).roundToInt()
+        val top = py - (h - officeScale * 2)
+        dst.set(px - w / 2, top, px - w / 2 + w, top + h)
+        c.save()
+        if (!facingRight && moving) c.scale(-1f, 1f, px.toFloat(), 0f)
+        spritePaint.colorFilter = officeTint
+        c.drawBitmap(sheet, src, dst, spritePaint)
+        spritePaint.colorFilter = null
+        c.restore()
+
+        for (m in motes) {
+            val a = (40 + 30 * sin(time * 1.7f + m.phase)).toInt().coerceIn(0, 255)
+            solid.color = Color.argb(a, 255, 170, 220)
+            val x = (m.x - cx).roundToInt().toFloat(); val y = (m.y + oy).roundToInt().toFloat()
+            c.drawRect(x, y, x + 1, y + 1, solid)
+        }
+
+        // fade through black on the way in and out
+        val fade = when {
+            arriving -> 1f - (t / 0.25f).coerceIn(0f, 1f)
+            leaving -> ((t - 0.75f) / 0.25f).coerceIn(0f, 1f)
+            else -> 0f
+        }
+        if (fade > 0f) {
+            solid.color = Color.argb((255 * fade).toInt(), 0, 0, 0)
+            c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), solid)
         }
     }
 
@@ -623,6 +820,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
 
     val doorStateName: String get() = doorState.name
+
+    /** Screen position of the office's own door (the way back out), for tests. */
+    fun officeDoorScreenPos(): FloatArray =
+        floatArrayOf((officeDoor.exactCenterX() - camX) * screenScale, (officeDoor.exactCenterY() - camYv) * screenScale)
 
     // ---------------------------------------------------------------- touch
     private var downX = 0f
