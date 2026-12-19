@@ -292,7 +292,7 @@ def office(d):
                 q += box(lx, 0, lz, lx + 0.03, 0.42, lz + 0.03, C("#1a1a1a"))
     # filing cabinets against the left wall
     fx = d.get("files_x", 0.05)
-    for k in range(d.get("cabinets", 2)):
+    for k in range(d.get("cabinets", 2) if not d.get("files_back") else 0):
         z0 = RD - 0.65 - k * 0.6
         q += box(fx, 0, z0, fx + 0.55, 1.35, z0 + 0.55, C("#4a5048"), faces="XYz", front=C("#4a5048"))
         for j in range(4):
@@ -301,6 +301,83 @@ def office(d):
             q += box(fx + 0.57, y + 0.2, z0 + 0.22, fx + 0.6, y + 0.23, z0 + 0.33, C("#a0a0a0"), faces="XY")
         if k == 0:
             q += box(fx + 0.1, 1.35, z0 + 0.1, fx + 0.4, 1.38, z0 + 0.45, C("#c8a060"))   # files on top
+    if d.get("files_back"):          # cabinets against the back wall, under the corkboard
+        for k in range(2):
+            x0 = 0.6 + k * 0.58
+            z0 = RD - 0.55
+            q += box(x0, 0, z0, x0 + 0.55, 1.35, RD, C("#4a5048"), faces="xXYz", front=C("#4a5048"))
+            for j in range(4):
+                y = 0.06 + j * 0.32
+                q += box(x0 + 0.04, y, z0 - 0.02, x0 + 0.51, y + 0.28, z0, C("#5a6058"), faces="zY")
+                q += box(x0 + 0.22, y + 0.2, z0 - 0.05, x0 + 0.33, y + 0.23, z0 - 0.02, C("#a0a0a0"), faces="zY")
+                q += box(x0 + 0.2, y + 0.1, z0 - 0.025, x0 + 0.35, y + 0.15, z0 - 0.02, C("#d8d0b8"), faces="z")
+        q += box(0.7, 1.35, RD - 0.45, 1.05, 1.39, RD - 0.1, C("#c8a060"))
+        q += box(1.3, 1.35, RD - 0.4, 1.55, 1.55, RD - 0.15, C("#3a3a40"), top=C("#5a5a60"))     # radio
+    # classic detective's door on the left wall: frosted glass, gold lettering, transom
+    if d.get("left_door") is not None:
+        zc = d["left_door"]
+        z0, z1 = zc - 0.5, zc + 0.5
+        case = C("#3a2216")
+        q += box(0.0, 0, z0 - 0.1, 0.07, 2.35, z0, case * 1.2, faces="XYz")
+        q += box(0.0, 0, z1, 0.07, 2.35, z1 + 0.1, case * 1.2, faces="XYZ")
+        q += box(0.0, 2.25, z0 - 0.12, 0.08, 2.35, z1 + 0.12, case * 1.3, faces="XYy")
+        q += box(0.0, 2.05, z0, 0.06, 2.1, z1, case * 1.2, faces="Xy")                 # transom bar
+        q.append(Quad([(0.03, 2.1, z0), (0.03, 2.1, z1), (0.03, 2.25, z1), (0.03, 2.25, z0)][::-1], C("#e0d0a0") * 0.55, (1, 0, 0), emit=True))
+        door = C("#4a2c1c")
+        q.append(Quad([(0.02, 0, z1), (0.02, 0, z0), (0.02, 2.05, z0), (0.02, 2.05, z1)][::-1], door, (1, 0, 0)))
+        for (ya, yb) in ((0.15, 0.55), (0.62, 1.0)):                                   # lower panels
+            q += box(0.02, ya, z0 + 0.12, 0.045, yb, z1 - 0.12, door * 1.15, faces="Xyz" "Y" "Z")
+            q += box(0.045, ya + 0.04, z0 + 0.16, 0.05, yb - 0.04, z1 - 0.16, door * 0.85, faces="X")
+        q.append(Quad([(0.035, 1.1, z1 - 0.1), (0.035, 1.1, z0 + 0.1), (0.035, 1.95, z0 + 0.1), (0.035, 1.95, z1 - 0.1)][::-1],
+                      C("#d8d0b8") * 0.6, (1, 0, 0), emit=True))                         # frosted glass, lit from the hall
+        for row, n_ in ((1.62, 9), (1.45, 12)):                                           # PRIVATE / INVESTIGATOR
+            w_ = (z1 - z0 - 0.3) / n_
+            for i in range(n_):
+                z = z0 + 0.15 + i * w_
+                h_ = 0.1 if row > 1.5 else 0.07
+                q.append(Quad([(0.04, row, z + w_ * 0.8), (0.04, row, z), (0.04, row + h_, z), (0.04, row + h_, z + w_ * 0.8)][::-1],
+                              C("#c89a30"), (1, 0, 0), emit=True))
+        q.append(Quad([(0.04, 1.28, z1 - 0.3), (0.04, 1.28, z0 + 0.3), (0.04, 1.33, z0 + 0.3), (0.04, 1.33, z1 - 0.3)][::-1],
+                      C("#c89a30") * 0.8, (1, 0, 0), emit=True))
+        q += box(0.02, 1.0, z0 + 0.08, 0.09, 1.06, z0 + 0.14, C("#d0a850"), faces="XYz")  # brass knob
+        q += box(0.02, 0.85, z0 + 0.35, 0.03, 0.88, z1 - 0.35, C("#b09040"), faces="X")    # mail slot
+        q.append(Quad([(0.3, 0.004, z1), (0.3, 0.004, z0), (0.002, 0.004, z0), (0.002, 0.004, z1)][::-1], C("#e0c890") * 0.12, (0, 1, 0), emit=True))
+    # a proper coat rack: fedora, trench coat, scarf, umbrella
+    if d.get("rack_detail"):
+        rx, rz = d["rack_detail"]
+        wood = C("#3a2214")
+        q += box(rx - 0.03, 0.06, rz - 0.03, rx + 0.03, 1.9, rz + 0.03, wood)
+        for a_ in (0.3, 2.4, 4.5):                                                       # tripod feet
+            ca, sa = math.cos(a_), math.sin(a_)
+            q += box(rx + ca * 0.05 - 0.025, 0, rz + sa * 0.05 - 0.025, rx + ca * 0.25 + 0.025, 0.06, rz + sa * 0.25 + 0.025, wood * 0.9)
+        q += box(rx - 0.06, 1.9, rz - 0.06, rx + 0.06, 1.96, rz + 0.06, wood * 1.2)
+        for a_ in (0.0, 1.57, 3.14, 4.71):                                               # hooks
+            ca, sa = math.cos(a_), math.sin(a_)
+            q += box(rx + ca * 0.03 - 0.015, 1.78, rz + sa * 0.03 - 0.015, rx + ca * 0.16 + 0.015, 1.81, rz + sa * 0.16 + 0.015, C("#b09040"))
+        hat = C("#1c1916")                                                               # fedora on top
+        q += box(rx - 0.19, 1.96, rz - 0.19, rx + 0.19, 1.99, rz + 0.19, hat)
+        q += box(rx - 0.11, 1.99, rz - 0.11, rx + 0.11, 2.12, rz + 0.11, hat, top=hat * 1.4)
+        q += box(rx - 0.112, 1.99, rz - 0.112, rx + 0.112, 2.03, rz + 0.112, C("#7a1a2a"), faces="xXzZ")
+        coat = C("#5a4a38")                                                              # trench coat on the wall side
+        q += box(rx + 0.05, 0.75, rz - 0.2, rx + 0.2, 1.8, rz + 0.2, coat, top=coat * 1.1)
+        q += box(rx + 0.2, 0.75, rz - 0.16, rx + 0.22, 1.7, rz + 0.16, coat * 0.85, faces="X")
+        q += box(rx + 0.05, 1.25, rz - 0.21, rx + 0.21, 1.3, rz + 0.21, coat * 0.6, faces="xXzZ")   # belt
+        q += box(rx + 0.02, 1.62, rz - 0.22, rx + 0.12, 1.8, rz + 0.22, coat * 1.15, faces="xzZY")  # collar
+        sc = C("#9a1a24")                                                                # long scarf over a hook
+        q += box(rx - 0.15, 0.95, rz - 0.06, rx - 0.11, 1.8, rz - 0.01, sc, faces="xXzZ")
+        q += box(rx - 0.15, 1.05, rz + 0.02, rx - 0.11, 1.8, rz + 0.07, sc * 0.85, faces="xXzZ")
+        for y in (1.05, 1.1, 1.15):
+            q += box(rx - 0.155, y, rz - 0.065, rx - 0.105, y + 0.015, rz - 0.005, C("#d8c8a0"), faces="xXz")
+        ux, uz = rx - 0.08, rz + 0.25                                                    # umbrella leaning on the rack
+        for k in range(10):
+            y = k * 0.09
+            r_ = 0.06 * (1 - abs(k - 5) / 6)
+            q += box(ux - r_ + k * 0.012, y, uz - r_, ux + r_ + k * 0.012, y + 0.09, uz + r_, C("#141418") * (1.2 if k % 2 else 1), faces="xXzZ")
+        q += box(ux + 0.11, 0.9, uz - 0.01, ux + 0.13, 1.05, uz + 0.01, C("#5a3a20"))
+        q += box(ux + 0.13, 1.03, uz - 0.01, ux + 0.2, 1.05, uz + 0.01, C("#5a3a20"))
+        q += box(ux + 0.18, 0.97, uz - 0.01, ux + 0.2, 1.03, uz + 0.01, C("#5a3a20"))
+        q.append(Quad([(ux + 0.2, 0.004, uz - 0.12), (ux - 0.15, 0.004, uz - 0.12), (ux - 0.15, 0.004, uz + 0.14), (ux + 0.2, 0.004, uz + 0.14)][::-1],
+                      C("#6a7aa0") * 0.35, (0, 1, 0), emit=True))                         # rain puddle
     # cork board with red string on the back wall
     if d.get("corkboard", True):
         bx0, bx1, by0, by1 = d.get("cork", (0.5, 1.7, 1.3, 2.2))
@@ -365,7 +442,9 @@ def office(d):
         x = wx0 + 0.12 + i * 0.08
         q += box(x, 0.12, RD - 0.27, x + 0.04, 0.72, RD - 0.25, C("#7a7a7a"), faces="zY")
     # door in the front wall (only when that wall is shown)
-    if d.get("front_wall"):
+    if d.get("front_wall") and d.get("door_x", 0) > RW:
+        q += quad_grid((RW, 0, 0), (0, 0, 0), (RW, RH, 0), 10, 10, wall * 0.9, (0, 0, 1), layer=0)
+    elif d.get("front_wall"):
         dx0 = d.get("door_x", RW - 1.6)
         for (a, b) in ((0, dx0), (dx0 + 0.95, RW)):
             q += quad_grid((b, 0, 0), (a, 0, 0), (b, RH, 0), 6, 10, wall * 0.9, (0, 0, 1), layer=0)
@@ -378,7 +457,7 @@ def office(d):
     extra_lights = []
     if d.get("extras"):
         # leather couch along the left wall for clients who need to sit down
-        cz0, cz1 = 1.0, 2.7
+        cz0, cz1 = d.get("couch", (1.0, 2.7))
         leather = C("#4a1e18")
         q += box(0.02, 0.1, cz0, 0.85, 0.45, cz1, leather, top=leather * 1.25)
         q += box(0.02, 0.45, cz0, 0.25, 1.0, cz1, leather * 0.9, faces="XYz")
@@ -389,11 +468,11 @@ def office(d):
         for x, z in ((0.1, cz0), (0.75, cz0), (0.1, cz1), (0.75, cz1)):
             q += box(x, 0, z - 0.04, x + 0.06, 0.1, z + 0.02, C("#1a1010"))
         # framed pictures above it
-        for z0, z1, y0, y1, c in ((1.15, 1.75, 1.45, 1.95, "#c8b898"), (1.95, 2.45, 1.35, 2.05, "#5a6a7a")):
+        for z0, z1, y0, y1, c in ((cz0 + 0.1, cz0 + 0.7, 1.45, 1.95, "#c8b898"), (cz0 + 0.85, cz0 + 1.35, 1.35, 2.05, "#5a6a7a")):
             q += box(0.0, y0, z0, 0.04, y1, z1, C("#2a1a10"), faces="X")
             q.append(Quad([(0.045, y0 + 0.06, z0 + 0.06), (0.045, y0 + 0.06, z1 - 0.06), (0.045, y1 - 0.06, z1 - 0.06), (0.045, y1 - 0.06, z0 + 0.06)], C(c), (1, 0, 0)))
         # floor lamp in the corner
-        lx, lz = 0.35, 0.35
+        lx, lz = d.get("floor_lamp", (0.35, 0.35))
         q += box(lx - 0.12, 0, lz - 0.12, lx + 0.12, 0.03, lz + 0.12, C("#222222"))
         q += box(lx - 0.02, 0.03, lz - 0.02, lx + 0.02, 1.5, lz + 0.02, C("#2a2a2a"))
         q += box(lx - 0.2, 1.5, lz - 0.2, lx + 0.2, 1.8, lz + 0.2, C("#c89a50"), top=C("#ffdca0"))
