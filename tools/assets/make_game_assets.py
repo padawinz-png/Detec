@@ -20,10 +20,13 @@ from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "concepts"))
 import make_phone_concepts as m  # noqa: E402
+import street_variety as v  # noqa: E402
 
 H = m.H
 WORLD_W = 1080
 FAR_W = 540
+ALLEY_AFTER = 3        # the alley sits after the third building
+ALLEY_W = 46
 THEME = dict(m.CONCEPTS[5])          # 6. Neon Chinatown
 THEME.update(rain=0, steam=[], car=None, vignette=False)
 NEONS = ["#ff2aa0", "#2ae0ff", "#ffe02a", "#ff2aa0", "#9a5cff", "#2ae0ff", "#ff5a2a"]
@@ -64,23 +67,29 @@ def render_near(seed):
     m.paint_far_city(cv, cfg, P)
     cv.occ[:] = False                      # from here on, everything belongs to the near layer
     bld_cols = ["#40303e", "#2e3240", "#3a2a30", "#30303a", "#44323a", "#2a2e3a"]
+    styles = list(v.STYLES)
+    shops = list(v.SHOPS)
+    rng.shuffle(styles)
+    rng.shuffle(shops)
     x, i = -6, 0
     lots = []
+    alley_meta = None
     while x < WORLD_W:
-        bw = int(rng.integers(110, 165))
+        style = styles[i % len(styles)]
+        bw = int(rng.integers(150, 185)) if style == "loft" else int(rng.integers(115, 165))
         top = m.WALK_TOP - int(rng.integers(250, 390))
         cfg_b = dict(cfg, board_neon=BOARDS[i % len(BOARDS)])
-        gf_top, cols, sx, ww, fh = m.paint_building(cv, cfg_b, P, x, x + bw, top, bld_cols[i % len(bld_cols)])
-        lots.append((x, x + bw, gf_top, m.C(bld_cols[i % len(bld_cols)]), top, fh, cfg_b))
-        x += bw + (int(rng.integers(8, 18)) if rng.random() < 0.25 else 0)   # sometimes an alley
+        gf_top, cols, sx, ww, fh = v.paint_building(cv, cfg_b, P, x, x + bw, top, bld_cols[i % len(bld_cols)], style)
+        lots.append((x, x + bw, gf_top, m.C(bld_cols[i % len(bld_cols)]), top, fh, cfg_b, shops[i % len(shops)]))
+        x += bw
         i += 1
-    for (x0, x1, gf_top, base, top, fh, cfg_b) in lots:
-        if rng.random() < 0.5:
-            m.fire_escape(cv, max(x0 + 6, (x0 + x1) // 2 - 20), top + 14 + fh - 2, gf_top - 10, fh, P)
-    for (x0, x1, gf_top, base, top, fh, cfg_b) in lots:
-        m.storefront(cv, cfg_b, P, x0, x1, gf_top, base)
+        if i == ALLEY_AFTER:              # one alley per street
+            alley_meta = v.alley(cv, P, x, x + ALLEY_W, m.WALK_TOP - 230)
+            x += ALLEY_W
+    for (x0, x1, gf_top, base, top, fh, cfg_b, shop) in lots:
+        v.storefront(cv, cfg_b, P, x0, x1, gf_top, base, shop)
     signs = []
-    for k, (x0, x1, gf_top, base, top, fh, cfg_b) in enumerate(lots):
+    for k, (x0, x1, gf_top, base, top, fh, cfg_b, _) in enumerate(lots):
         if rng.random() < 0.8:
             h = int(rng.integers(40, 70))
             sx = x1 - 4 if k % 2 == 0 else x0 + 6
@@ -89,6 +98,8 @@ def render_near(seed):
             if sx + 10 <= WORLD_W:
                 signs.append([int(sx), int(sy), 10, int(h)])
     m.paint_street(cv, cfg, P)
+    for mx in manholes:
+        v.manhole(cv, mx, 584, P["road"])
     before = np.concatenate([cv.alb, cv.emi], axis=2).copy()
     n_lights, n_cones = len(cv.lights), len(cv.cones)
     for lx in lamps:
@@ -117,7 +128,8 @@ def render_near(seed):
     rgba = np.dstack([img, (alpha * 255).astype(np.uint8)])[:, :WORLD_W]
     meta = dict(world_w=WORLD_W, height=H, walk_top=m.WALK_TOP, curb_top=m.CURB_TOP, road_top=m.ROAD_TOP,
                 feet_y=m.CURB_TOP - 14, lamps=lamps, signs=signs,
-                doors=[d for d in cv.doors if d["x"] >= 0 and d["x"] + d["w"] <= WORLD_W], manholes=manholes, manhole_y=584, far_w=FAR_W)
+                doors=[d for d in cv.doors if d["x"] >= 0 and d["x"] + d["w"] <= WORLD_W], manholes=manholes, manhole_y=584, far_w=FAR_W,
+                alley=alley_meta)
     return rgba, front, meta
 
 
