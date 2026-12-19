@@ -460,15 +460,17 @@ def paint_street(cv, cfg, P):
                 if rng.random() < 0.85:
                     cv.p(x + k + (y - 556), y, P["lane"] * (0.7 + 0.3 * rng.random()))
     # storm drain and manhole
-    cv.r(30, CURB_TOP + 1, 52, ROAD_TOP + 2, (12, 12, 12))
-    for k in range(31, 52, 3):
-        cv.r(k, CURB_TOP + 2, k + 1, ROAD_TOP + 2, (45, 45, 48))
-    mx, my = 190, 584
-    for y in range(-5, 6):
-        for x in range(-16, 17):
-            if (x / 16) ** 2 + (y / 5) ** 2 <= 1:
-                v = 0.6 if (x + y) % 3 == 0 else 0.8
-                cv.p(mx + x, my + y, road * v + 10)
+    for dx0 in cfg.get("drains", [30]):
+        cv.r(dx0, CURB_TOP + 1, dx0 + 22, ROAD_TOP + 2, (12, 12, 12))
+        for k in range(dx0 + 1, dx0 + 22, 3):
+            cv.r(k, CURB_TOP + 2, k + 1, ROAD_TOP + 2, (45, 45, 48))
+    my = 584
+    for mx in cfg.get("manholes", [190]):
+        for y in range(-5, 6):
+            for x in range(-16, 17):
+                if (x / 16) ** 2 + (y / 5) ** 2 <= 1:
+                    v = 0.6 if (x + y) % 3 == 0 else 0.8
+                    cv.p(mx + x, my + y, road * v + 10)
     # wetness
     wet = cfg.get("wet", 1.0)
     cv.wet[WALK_TOP:CURB_TOP] = 0.25 * wet
@@ -689,7 +691,7 @@ def compose(cv, cfg, P):
             continue
         colr = src[ys, x].mean(axis=0)
         k = np.arange(ROAD_TOP, H)
-        a = 0.22 * (1 - (k - ROAD_TOP) / (H - ROAD_TOP)) * min(1.0, cols[x] / 6)
+        a = 0.12 * (1 - (k - ROAD_TOP) / (H - ROAD_TOP)) * min(1.0, cols[x] / 6)
         img[ROAD_TOP:, x] += colr * (a * cv.wet[ROAD_TOP:, x])[:, None]
     return img
 
@@ -777,7 +779,8 @@ def post(img, cfg, P, rng):
     img = 255 * (x * (1 + x / 2.2)) / (1 + x)
     img = np.clip(img * cfg.get("exposure", 1.25), 0, 255)
     v = 1 - 0.6 * (((XX - W / 2) / (W * 0.75)) ** 2 + ((YY - H * 0.55) / (H * 0.75)) ** 2)
-    img *= np.clip(v, 0.25, 1)[..., None]
+    if cfg.get("vignette", True):
+        img *= np.clip(v, 0.25, 1)[..., None]
     img += rng.normal(0, 3, (H, W, 1))                 # film grain
     levels = cfg.get("levels", 24)
     step = 255 / (levels - 1)
