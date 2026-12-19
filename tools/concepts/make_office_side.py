@@ -29,10 +29,16 @@ RW, RH, RD = 13.6, 3.5, 3.2
 MARGIN = 0.4                 # cut wall shown past each end of the room
 SW = int(round((RW + 2 * MARGIN) * PX_PER_M))
 
+# Office wall décor, picked from office_decor.py: (clock, cork board, pictures). 0 keeps the original.
+# Clock 1 = schoolhouse, cork board 4 = newspaper clippings. The other designs (cork boards 1, 2, 3, 5,
+# clocks 2 to 5, pictures 1 to 5) stay in office_decor.py for later.
+DECOR = (1, 4, 0)
+
 DESIGN = oc.D(seed=10, blinds_down=0.55, blinds_open=0.35, neon_power=3.4, wall="#3a2440", haze=1.6,
               size=(RW, RH, RD), window=(4.6, 7.0, 0.95, 2.85), desk=(4.95, 1.2), detective=(2.9, WALK_Z),
               ceiling_on=False, fan=False, client_chair=False, cabinets=0, shelf=False, coat_rack=False,
               rack_detail=(2.05, RD - 0.45), cork=(2.6, 4.0, 1.6, 2.45), rug=True, rug_col="#3a1620",
+              decor=DECOR, corkboard=not DECOR[1],
               vignette=False, exposure=1.4, sign_dx=0.3)
 
 

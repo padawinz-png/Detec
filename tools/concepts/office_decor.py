@@ -56,7 +56,7 @@ def frame(q, x0, y0, x1, y1, z, col, border=0.04):
 CLOCKS = ["Schoolhouse", "Neon diner", "Deco sunburst", "Pendulum regulator", "Stopped and cracked"]
 
 
-def clock(q, Z, k, cx=7.27, cy=2.5):
+def clock(q, Z, k, cx=7.39, cy=2.64):
     z = Z - 0.02
     t_h, t_m = (11 + 58 / 60) / 12 * 2 * math.pi, 58 / 60 * 2 * math.pi       # 11:58, the hour of the case
     if k == 1:                                   # round schoolhouse clock: dark wood rim, cream face
