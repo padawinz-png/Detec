@@ -8,6 +8,7 @@ Writes:
   detective.png  sprite sheet, 8 frames of 32x80: 2 idle (facing camera) + 6 walk (facing right)
   car.png        a car driving left, with its headlight on the left edge
   scene.json     positions the game needs (sidewalk line, lamps, manholes...)
+  (the office behind the first door comes from tools/assets/make_office_assets.py)
 """
 import json
 import os
