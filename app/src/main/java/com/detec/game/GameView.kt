@@ -52,6 +52,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private val sheet = load("detective.png")
     private val pedSheet = load("pedestrians.png")
     private val carBmp = load("car.png")
+    private val busBmp = load("bus.png")
     private val scene = JSONObject(context.assets.open("scene.json").bufferedReader().readText())
     private val worldW = scene.getInt("world_w")
     private val worldH = scene.getInt("height")
@@ -82,6 +83,25 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
     private val signOffUntil = FloatArray(signs.size)
 
+    // ---------- bus stop (later: fast travel) ----------
+    private val stop = scene.getJSONObject("bus_stop")
+    private val stopX0 = stop.getInt("x0").toFloat()
+    private val stopX1 = stop.getInt("x1").toFloat()
+    private val stopSignX = stop.getInt("sign_x").toFloat()
+    private val stopSignY = stop.getInt("sign_y").toFloat()
+    private val busW = scene.getInt("bus_w")
+    private val busH = scene.getInt("bus_h")
+    private val busFrontDoor = scene.getInt("bus_front_door")
+    private val busRearDoor = scene.getInt("bus_rear_door")
+    private enum class BusState { ARRIVING, STOPPED, LEAVING }
+    private class Bus(var x: Float, var v: Float, var state: BusState, var t: Float = 0f, var dropped: Boolean = false)
+    private var bus: Bus? = null
+    private var busTimer = 8f
+    /** Where the bus parks: front door lined up with the shelter. */
+    private val busStopX get() = stopX0 + 6 - busFrontDoor
+    private var toast: String? = null
+    private var toastUntil = 0f
+
     // ---------- the office (behind the first door) ----------
     private val officeBmp = load("office.png")
     private val office = JSONObject(context.assets.open("office.json").bufferedReader().readText())
@@ -93,7 +113,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private val officeDoor = office.getJSONObject("door").let { Rect(it.getInt("x"), it.getInt("y"), it.getInt("x") + it.getInt("w"), it.getInt("y") + it.getInt("h")) }
     private val officeDoorFloor = office.getInt("door_floor_y")
     private val hallLight = office.getJSONArray("hall_light").let { Color.rgb(it.getInt(0), it.getInt(1), it.getInt(2)) }
-    private val OFFICE_DOOR = 0                   // the first door on the street
+    private val OFFICE_DOOR = scene.optInt("office_door", 0)    // the stairwell door of the first building
     private var offX = 0f
     private var offTarget = 0f
     private val ARRIVE_TIME = 1.5f
@@ -146,7 +166,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
     // ---------- traffic ----------
     private class Car(var x: Float, val lane: Int, val speed: Float)
-    private class Ped(var x: Float, val feet: Float, val dir: Int, val speed: Float, val look: Int, var dist: Float = 0f)
+    private class Ped(var x: Float, val feet: Float, var dir: Int, val speed: Float, val look: Int, var dist: Float = 0f,
+                      var waitX: Float = Float.NaN, var waiting: Boolean = false, var boarding: Boolean = false)
     private val cars = ArrayList<Car>()
     private val peds = ArrayList<Ped>()
 
@@ -230,6 +251,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             val wy = camYv + tap[1] / screenScale
             when (doorState) {
                 DoorState.NONE, DoorState.WALKING -> {
+                    if (abs(wx - stopSignX) < 14 && wy > stopSignY - 30 && wy < curbTop) {
+                        toast = "Bus stop. Fast travel is coming."; toastUntil = time + 2.5f
+                    }
                     val d = doorAt(wx, wy)
                     if (d >= 0) {
                         activeDoor = d
@@ -369,17 +393,72 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
     private fun smooth(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
 
+    private fun updateBus(dt: Float) {
+        val b = bus
+        if (b == null) {
+            busTimer -= dt
+            if (busTimer <= 0f) {
+                busTimer = DebugVars.busEvery.value
+                bus = Bus(max(camX + viewW + 40f, busStopX + 260f), DebugVars.carSpeed.value, BusState.ARRIVING)
+            }
+            return
+        }
+        when (b.state) {
+            BusState.ARRIVING -> {                  // brake smoothly into the stop
+                val dist = b.x - busStopX
+                b.v = min(DebugVars.carSpeed.value, kotlin.math.sqrt(2f * 70f * max(0f, dist)) + 4f)
+                b.x -= b.v * dt
+                if (b.x <= busStopX + 0.5f) { b.x = busStopX; b.v = 0f; b.state = BusState.STOPPED; b.t = 0f
+                    for (p in peds) if (p.waiting) { p.waiting = false; p.boarding = true }
+                }
+            }
+            BusState.STOPPED -> {
+                b.t += dt
+                if (!b.dropped && b.t > 1.2f) {     // a few people get off at the back door
+                    b.dropped = true
+                    repeat(rnd.nextInt(3)) { k ->
+                        val dir = if (rnd.nextBoolean()) 1 else -1
+                        peds += Ped(b.x + busRearDoor + k * 6f, curbTop - 8f - rnd.nextFloat() * 10f, dir,
+                            22f + rnd.nextFloat() * 14f, rnd.nextInt(pedLooks))
+                    }
+                }
+                if (b.t > 6f && peds.none { it.boarding }) { b.state = BusState.LEAVING; b.t = 0f }
+                if (b.t > 12f) { peds.removeAll { it.boarding }; b.state = BusState.LEAVING; b.t = 0f }
+            }
+            BusState.LEAVING -> {
+                b.v = min(DebugVars.carSpeed.value, b.v + 60f * dt)
+                b.x -= b.v * dt
+                if (b.x + busW < camX - 200f) bus = null
+            }
+        }
+    }
+
     private fun updateTraffic(dt: Float) {
+        updateBus(dt)
+        // now and then someone heads for the bus stop and waits there
+        if (rnd.nextFloat() < dt * DebugVars.pedsPerMin.value / 60f * 0.3f && peds.count { it.waiting || !it.waitX.isNaN() } < 4) {
+            val dir = if (rnd.nextBoolean()) 1 else -1
+            val x = if (dir > 0) camX - 30f else camX + viewW + 30f
+            peds += Ped(x, curbTop - 6f - rnd.nextFloat() * 14f, dir, 22f + rnd.nextFloat() * 14f, rnd.nextInt(pedLooks),
+                waitX = stopX0 + 6f + rnd.nextFloat() * (stopX1 - stopX0 - 12f))
+        }
         // cars: near lane drives left, far lane drives right
         if (rnd.nextFloat() < dt * DebugVars.carsPerMin.value / 60f && cars.size < 6) {
             val lane = rnd.nextInt(2)
             val sp = DebugVars.carSpeed.value * (0.8f + rnd.nextFloat() * 0.4f)
             val x = if (lane == 0) camX + viewW + 30f + rnd.nextFloat() * 60f else camX - carBmp.width - 30f - rnd.nextFloat() * 60f
-            if (cars.none { it.lane == lane && abs(it.x - x) < carBmp.width + 30 }) cars += Car(x, lane, sp)
+            val b = bus
+            val blocked = lane == 0 && b != null && x > b.x && x < b.x + busW + carBmp.width + 40
+            if (!blocked && cars.none { it.lane == lane && abs(it.x - x) < carBmp.width + 30 }) cars += Car(x, lane, sp)
         }
         val ci = cars.iterator()
         while (ci.hasNext()) {
             val c = ci.next()
+            val b = bus
+            if (c.lane == 0 && b != null && c.x > b.x && c.x - c.speed * dt < b.x + busW + 14f) {
+                c.x = max(c.x - c.speed * dt * 0.2f, b.x + busW + 14f)   // queue behind the bus
+                continue
+            }
             c.x += if (c.lane == 0) -c.speed * dt else c.speed * dt
             if (c.x < camX - carBmp.width - 200f || c.x > camX + viewW + 200f) ci.remove()
         }
@@ -393,9 +472,22 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         val pi = peds.iterator()
         while (pi.hasNext()) {
             val p = pi.next()
+            if (p.waiting) continue
+            if (!p.waitX.isNaN() && !p.boarding) {
+                p.dir = if (p.waitX > p.x) 1 else -1
+                if (abs(p.waitX - p.x) < 1.5f) { p.x = p.waitX; p.waitX = Float.NaN; p.waiting = true; continue }
+            }
+            if (p.boarding) {
+                val b = bus
+                if (b == null) { p.boarding = false; p.waiting = true; continue }
+                val door = b.x + busFrontDoor
+                p.dir = if (door > p.x) 1 else -1
+                if (abs(door - p.x) < 2f) { pi.remove(); continue }
+            }
             val step = p.speed * dt
             p.x += p.dir * step; p.dist += step
-            if (p.x < camX - 160f || p.x > camX + viewW + 160f || p.x < -60f || p.x > worldW + 60f) pi.remove()
+            if (p.waitX.isNaN() && !p.boarding &&
+                (p.x < camX - 160f || p.x > camX + viewW + 160f || p.x < -60f || p.x > worldW + 60f)) pi.remove()
         }
     }
 
@@ -506,6 +598,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         c.drawBitmap(front, -cx.toFloat(), oy, pixelPaint)
 
         for (car in cars.sortedBy { it.lane == 0 }) drawCar(c, car, cx, oy)
+        bus?.let { drawBus(c, it, cx, oy) }
 
         drawRain(c, b)
         if (DebugVars.vignette.value) c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), vignettePaint)
@@ -517,6 +610,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         dst.set(0, 0, screen.width, screen.height)
         screen.drawBitmap(b, null, dst, pixelPaint)
 
+        if (toast != null && time < toastUntil) {
+            caption.textSize = screen.height / 48f
+            caption.setShadowLayer(screen.height / 100f, 0f, 0f, Color.rgb(42, 224, 255))
+            screen.drawText(toast!!, screen.width / 2f, screen.height * 0.22f, caption)
+            caption.setShadowLayer(0f, 0f, 0f, 0)
+        }
         if (doorState == DoorState.INSIDE) {
             caption.textSize = screen.height / 34f
             caption.setShadowLayer(screen.height / 80f, 0f, 0f, Color.rgb(255, 42, 160))
@@ -727,7 +826,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         solid.color = Color.argb(90, 0, 0, 0)
         tmpF.set(px - 9f, py - 1f, px + 9f, py + 2f)
         c.drawOval(tmpF, solid)
-        val frame = (p.dist / 6f).toInt() % 6
+        val frame = if (p.waiting) 0 else (p.dist / 6f).toInt() % 6
         src.set(frame * pedW, p.look * pedH, (frame + 1) * pedW, (p.look + 1) * pedH)
         val top = py - (pedH - 2)
         dst.set(px - pedW / 2, top, px + pedW / 2, top + pedH)
@@ -752,6 +851,25 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             c.restore()
             headlight(c, x + carBmp.width, hy, 1)
             tail(c, x, hy)
+        }
+    }
+
+    private fun drawBus(c: Canvas, b: Bus, cx: Int, oy: Float) {
+        val x = (b.x - cx).roundToInt().toFloat()
+        if (x > viewW + 160 || x + busW < -160) return
+        val y = carBottom + oy - busH + 4
+        val open = b.state == BusState.STOPPED && b.t > 0.5f && b.t < 6.5f
+        src.set(if (open) busW else 0, 0, if (open) busW * 2 else busW, busH)
+        dst.set(x.toInt(), y.toInt(), x.toInt() + busW, y.toInt() + busH)
+        c.drawBitmap(busBmp, src, dst, pixelPaint)
+        headlight(c, x, y + busH - 27, -1)
+        tail(c, x + busW, y + busH - 30)
+        if (open) {                                  // warm light spilling out of the open doors onto the kerb
+            for (d in intArrayOf(busFrontDoor, busRearDoor)) {
+                glow.shader = RadialGradient(x + d, y + busH - 16f, 30f, Color.argb(90, 255, 210, 150), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                c.drawOval(x + d - 30f, y + busH - 30f, x + d + 30f, y + busH, glow)
+            }
+            glow.shader = null
         }
     }
 
@@ -820,6 +938,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
 
     val doorStateName: String get() = doorState.name
+    val officeDoorIndex: Int get() = OFFICE_DOOR
+
+    /** Moves the camera and detective to the bus stop and brings the next bus in now, for tests. */
+    fun callBus() { detX = stopX0 + 80f; targetX = detX; busTimer = 0f
+        camX = (detX - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat())) }
+    val busStateName: String get() = bus?.state?.name ?: "NONE"
 
     /** Screen position of the office's own door (the way back out), for tests. */
     fun officeDoorScreenPos(): FloatArray =

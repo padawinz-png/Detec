@@ -32,6 +32,45 @@ def E(cv, x0, y0, x1, y1, col, k=1.0):
     cv.r(x0, y0, x1, y1, C(col) * k, layer="emi")
 
 
+# ------------------------------------------------------------------ people, as little silhouettes
+PEOPLE = {
+    # standing, facing us (7 x 15)
+    "stand": ["..###..", ".#####.", ".#####.", "..###..", "...#...", ".#####.", "#######", "#######",
+              "#.###.#", "#.###.#", "..###..", "..###..", "..###..", "..#.#..", "..#.#.."],
+    # standing in a fedora (9 x 16)
+    "hat": ["...###...", "..#####..", "#########", "...###...", "...###...", "....#....", "..#####..", ".#######.",
+            ".#######.", ".#.###.#.", ".#.###.#.", "...###...", "...###...", "...###...", "...#.#...", "...#.#..."],
+    # sitting side-on at a table, facing right (12 x 12)
+    "sit": [".###........", "#####.......", "#####.......", ".###........", "..##........", ".####.......",
+            "######......", "######.#####", "#####...#...", "#####...#...", "##..#...#...", "##..#...#..."],
+    # seen from behind on a stool or a chair (7 x 11)
+    "back": ["..###..", ".#####.", ".#####.", "..###..", ".#####.", "#######", "#######", "#######",
+             ".#####.", "..#.#..", "..#.#.."],
+    # leaning on the window frame, smoking (8 x 15)
+    "lean": ["..###...", ".#####..", ".#####..", "..###...", "...#....", ".#####..", "########", "#######.",
+             "#.####..", "#.###...", "..###...", "..###...", "..###...", "..#.#...", "..#.#..."],
+}
+
+
+def person(cv, x, foot_y, kind="stand", col=INK, scale=1, clip=None):
+    """Draws a silhouette with its feet on foot_y, left edge at x, kept inside clip (x0, y0, x1, y1)."""
+    rows = PEOPLE[kind]
+    h = len(rows) * scale
+    cx0, cy0, cx1, cy1 = clip if clip else (-10 ** 6, -10 ** 6, 10 ** 6, 10 ** 6)
+    for r, row in enumerate(rows):
+        for c, ch in enumerate(row):
+            if ch == "#":
+                a0, b0 = max(cx0, x + c * scale), max(cy0, foot_y - h + r * scale)
+                a1, b1 = min(cx1, x + (c + 1) * scale), min(cy1, foot_y - h + (r + 1) * scale)
+                if a1 > a0 and b1 > b0:
+                    cv.r(a0, b0, a1, b1, col, layer="emi")
+    return len(rows[0]) * scale, h
+
+
+def pw(kind, scale):
+    return len(PEOPLE[kind][0]) * scale
+
+
 # ------------------------------------------------------------------ what's inside a lit window
 def room(cv, rng, gx0, gy0, gx1, gy1, wc):
     """Paints a room seen through the glass: back wall, floor, and something going on."""
@@ -53,16 +92,17 @@ def room(cv, rng, gx0, gy0, gx1, gy1, wc):
         E(cv, lx, gy0, lx + 1, gy0 + h // 3, INK)
         E(cv, lx - 1, gy0 + h // 3, lx + 2, gy0 + h // 3 + 2, "#fff0c0", 1.6)
     elif kind == "sit":                                          # someone at a table
-        sx = gx0 + rng.integers(1, max(2, w - 9))
-        E(cv, sx + 1, floor - 9, sx + 5, floor - 2, INK)              # body
-        E(cv, sx + 2, floor - 12, sx + 4, floor - 9, INK)             # head
-        E(cv, sx + 5, floor - 5, sx + 10, floor - 4, INK)             # table top
-        E(cv, sx + 8, floor - 4, sx + 9, floor, INK)
+        clip = (gx0, gy0, gx1, gy1)
+        if w >= 24:
+            sx = gx0 + rng.integers(0, w - 24 + 1)
+            person(cv, sx, gy1 + 2, "sit", scale=2, clip=clip)
+            E(cv, sx + 17, gy1 - 9, sx + 20, gy1 - 7, "#ffe8c0", 0.9)    # a cup on the table
+        else:
+            person(cv, gx0 + (w - 14) // 2, gy1 + 4, "back", scale=2, clip=clip)
     elif kind == "two":                                          # two people talking
-        for sx in (gx0 + 2, gx1 - 6):
-            if sx + 4 <= gx1:
-                E(cv, sx, floor - 13, sx + 4, floor, INK)
-                E(cv, sx + 1, floor - 16, sx + 3, floor - 13, INK)
+        clip = (gx0, gy0, gx1, gy1)
+        person(cv, gx0 - 3, gy1 + 10, "stand", scale=2, clip=clip)
+        person(cv, gx1 - 15, gy1 + 10, "hat", scale=2, clip=clip)
     elif kind == "tv":                                           # blue flicker from a set in the corner
         cv.emi[gy0:gy1, gx0:gx1] *= 0.35
         tx = gx0 + 1 if rng.random() < 0.5 else gx1 - 6
@@ -70,7 +110,7 @@ def room(cv, rng, gx0, gy0, gx1, gy1, wc):
         for y in range(gy0, gy1):
             cv.emi[y, gx0:gx1] += C("#4070c0") * 0.25 * (1 - abs(y - floor) / h)
         E(cv, gx0 + 1, floor - 4, gx1 - 1, floor, INK)                # couch back
-        E(cv, cx - 1, floor - 8, cx + 2, floor - 4, INK)              # a head on the couch
+        person(cv, cx - 7, gy1 + 6, "back", scale=2, clip=(gx0, gy0, gx1, gy1))
     elif kind == "shelf":
         for y in range(gy0 + 3, floor - 1, 5):
             E(cv, gx0, y, gx1, y + 1, wc, 0.3)
@@ -88,11 +128,11 @@ def room(cv, rng, gx0, gy0, gx1, gy1, wc):
         for x in range(gx0 + 1, gx1 - 2, 4):
             E(cv, x, gy0 + 4, x + 3, gy0 + 4 + rng.integers(4, 9), rng.choice(["#f0f0f0", "#c04040", "#4060c0", "#e0c060"]), 0.6)
     elif kind == "stand":                                        # someone at the window, looking down at the street
-        sx = gx0 + rng.integers(1, max(2, w - 5))
-        E(cv, sx, gy0 + 6, sx + 5, gy1, INK)
-        E(cv, sx + 1, gy0 + 2, sx + 4, gy0 + 6, INK)
-        if rng.random() < 0.5:                                    # cigarette ember
-            cv.p(sx + 5, gy0 + 7, (255, 120, 40), layer="emi")
+        k = "lean" if rng.random() < 0.5 else ("hat" if rng.random() < 0.4 else "stand")
+        sx = gx0 + rng.integers(-2, max(-1, w - pw(k, 2) + 3))
+        person(cv, sx, gy1 + 12, k, scale=2, clip=(gx0, gy0, gx1, gy1))
+        if k == "lean":                                           # cigarette ember
+            cv.p(sx + 14, gy1 + 12 - 17, (255, 140, 60), layer="emi")
     # dressing on top: curtains, blinds or a half-pulled shade
     dress = rng.random()
     if dress < 0.3:
@@ -162,13 +202,13 @@ def window(cv, P, x, y, ww, wh, base, lit, style, rng):
     else:
         dark_window(cv, rng, P, gx0, gy0, gx1, gy1, base)
     # glazing bars, per style
-    if style == "loft":                                          # factory grid
-        for xx in range(gx0 + 5, gx1, 6):
-            cv.r(xx, gy0, xx + 1, gy1, (30, 30, 34))
-            cv.emi[gy0:gy1, xx] *= 0.1
-        for yy in range(gy0 + 5, gy1, 6):
-            cv.r(gx0, yy, gx1, yy + 1, (30, 30, 34))
-            cv.emi[yy, gx0:gx1] *= 0.1
+    if style == "loft":                                          # factory sash: a few slim muntins
+        for xx in range(gx0 + ww // 3, gx1 - 1, ww // 3):
+            cv.r(xx, gy0, xx + 1, gy1, trim * 0.8)
+            cv.emi[gy0:gy1, xx] *= 0.35
+        mid = gy0 + (gy1 - gy0) // 2
+        cv.r(gx0, mid, gx1, mid + 1, trim * 0.8)
+        cv.emi[mid, gx0:gx1] *= 0.35
     elif style == "sixties":
         for xx in range(gx0 + 11, gx1, 12):
             cv.r(xx, gy0, xx + 1, gy1, (40, 42, 46))
@@ -201,6 +241,35 @@ def window(cv, P, x, y, ww, wh, base, lit, style, rng):
         cv.p(cx + 3, y + wh - 8, INK, layer="emi")
         cv.p(cx + 5, y + wh - 8, INK, layer="emi")
         E(cv, cx - 1, y + wh - 3, cx, y + wh - 1, INK)
+
+
+def office_floor(cv, P, x, y, ww, wh, lit, rng):
+    """A ribbon of office glass: one floor, lit by fluorescent tubes or dark after hours."""
+    gx0, gy0, gx1, gy1 = x, y, x + ww, y + wh
+    cv.r(x - 1, y - 1, x + ww + 1, y + wh + 1, (28, 30, 34))
+    if lit:
+        wc = C("#cfe8f0")
+        cv.emi[gy0:gy1, gx0:gx1] = wc * np.linspace(0.75, 0.55, wh)[:, None, None]
+        cv.alb[gy0:gy1, gx0:gx1] = 0
+        for tx in range(gx0 + 3, gx1 - 8, 16):                  # ceiling tubes
+            E(cv, tx, gy0, tx + 8, gy0 + 1, "#ffffff", 1.4)
+        for dx in range(gx0 + 2, gx1 - 10, 20):                 # desks with screens, a late worker or two
+            E(cv, dx, gy1 - 5, dx + 12, gy1 - 4, wc, 0.3)
+            E(cv, dx + 7, gy1 - 9, dx + 11, gy1 - 6, "#304050")
+            if rng.random() < 0.25:
+                person(cv, dx, gy1 + 4, "back", scale=2, clip=(gx0, gy0, gx1, gy1))
+        cv.light(x + ww / 2, y + wh + 4, wc, 40, 0.3)
+    else:
+        cv.r(gx0, gy0, gx1, gy1, P["win_off"])
+        for k in range(0, ww, 3):
+            cv.p(gx0 + k, gy0 + (k // 3) % wh, P["sky_low"] * 0.6, 0.4, layer="emi")
+        if rng.random() < 0.5:                                   # exit sign glowing in the dark
+            ex = gx0 + rng.integers(2, max(3, ww - 6))
+            E(cv, ex, gy0 + 2, ex + 4, gy0 + 4, "#30ff60", 1.0)
+        cv.wet[gy0:gy1, gx0:gx1] = 0.3
+    for xx in range(gx0 + 23, gx1, 24):                           # mullions
+        cv.r(xx, gy0, xx + 1, gy1, (40, 42, 46))
+        cv.emi[gy0:gy1, xx] *= 0.1
 
 
 # ------------------------------------------------------------------ rooftops
@@ -329,6 +398,7 @@ FONT = {  # 3x5 glyphs, row-major
     "I": ["111", "010", "010", "010", "111"], "U": ["101", "101", "101", "101", "111"],
     "G": ["111", "100", "101", "101", "111"], "K": ["101", "101", "110", "101", "101"],
     "Y": ["101", "101", "010", "010", "010"], "$": ["111", "110", "111", "011", "111"],
+    "1": ["010", "110", "010", "010", "111"], "2": ["111", "001", "111", "100", "111"],
 }
 
 
@@ -371,8 +441,7 @@ def paint_building(cv, cfg, P, x0, x1, top, base, style):
         ww, fh = x1 - x0 - 12, sc["row"]
         while y + 18 < gf_top - 10:
             cv.r(x0, y - 4, x1, y - 1, (90, 92, 98))
-            for k in range(0, ww, 24):
-                window(cv, P, x0 + 6 + k, y, min(24, ww - k), 18, base, rng.random() < lit_p, style, rng)
+            office_floor(cv, P, x0 + 6, y, ww, 18, rng.random() < 0.4, rng)
             y += fh
         cols, sx, w_ = 1, x0 + 6, ww
     else:
@@ -451,14 +520,14 @@ def display(cv, rng, P, kind, a, b, gy0, gy1, sc):
     if kind == "diner":
         E(cv, a, floor - 14, b, floor - 11, "#e8e0d0", 0.9)            # counter top
         E(cv, a, floor - 11, b, floor, sc, 0.45)
-        for x in range(a + 3, b - 3, 9):                              # stools + customers
-            E(cv, x, floor - 4, x + 5, floor - 3, INK)
-            E(cv, x + 2, floor - 3, x + 3, gy1, INK)
-            if rng.random() < 0.55:
-                E(cv, x, floor - 18, x + 5, floor - 4, INK)
-                E(cv, x + 1, floor - 22, x + 4, floor - 18, INK)
+        for x in range(a + 2, b - 14, 16):                            # stools, customers seen from behind
+            E(cv, x + 3, floor - 4, x + 11, floor - 3, INK)
+            E(cv, x + 6, floor - 3, x + 8, gy1, INK)
+            if rng.random() < 0.6:
+                person(cv, x, floor - 2, "back", scale=2, clip=(a, gy0, b, gy1))
                 if rng.random() < 0.5:
-                    E(cv, x - 1, floor - 25, x + 6, floor - 23, INK)  # hat brim
+                    E(cv, x - 1, floor - 24, x + 15, floor - 22, INK)  # hat brim
+                    E(cv, x + 3, floor - 28, x + 11, floor - 24, INK)
         for x in range(a + 6, b - 4, 14):                             # pendant lamps
             E(cv, x, gy0, x + 1, gy0 + 10, INK)
             E(cv, x - 2, gy0 + 10, x + 3, gy0 + 13, "#fff4d0", 1.5)
@@ -477,26 +546,28 @@ def display(cv, rng, P, kind, a, b, gy0, gy1, sc):
             cv.r(x, gy0, x + 1, gy1, (20, 20, 22))
             cv.emi[gy0:gy1, x] *= 0.05
     elif kind == "laundromat":
-        for x in range(a + 1, b - 9, 11):                             # washers
-            E(cv, x, floor - 14, x + 10, floor, "#e8f0f4", 0.9)
-            E(cv, x + 2, floor - 11, x + 8, floor - 3, "#203040", 1.0)
-            E(cv, x + 3, floor - 10, x + 7, floor - 4, "#5090c0", 0.9)
-            E(cv, x + 2, floor - 13, x + 4, floor - 12, "#30e060", 1.4)
+        for x in range(a + 1, b - 20, 22):                            # a row of washers, round doors
+            E(cv, x, floor - 28, x + 20, floor + 6, "#e8f0f4", 0.9)
+            E(cv, x, floor - 28, x + 20, floor - 23, "#c8d4dc", 0.9)
+            E(cv, x + 2, floor - 27, x + 5, floor - 25, "#30e060", 1.4)
+            for yy in range(-8, 9):
+                for xx in range(-8, 9):
+                    d = (xx * xx + yy * yy) ** 0.5
+                    if d <= 8:
+                        cv.p(x + 10 + xx, floor - 8 + yy, C("#203040") if d > 6 else C("#4a88b8") * (0.8 + 0.3 * ((xx + yy) % 3 == 0)), layer="emi")
         for x in range(a + 3, b - 6, 16):                             # tube lights
             E(cv, x, gy0 + 1, x + 10, gy0 + 2, "#ffffff", 1.6)
-        sx = a + rng.integers(2, max(3, w - 8))                       # someone waiting, reading
-        E(cv, sx, floor - 32, sx + 6, floor - 14, INK)
-        E(cv, sx + 1, floor - 37, sx + 5, floor - 32, INK)
-        E(cv, sx + 4, floor - 28, sx + 9, floor - 24, "#e0e0d0", 0.7)
+        sx = a + rng.integers(0, max(1, w - 36))                      # someone standing, folding laundry
+        person(cv, sx, gy1 + 6, "stand", scale=4, clip=(a, gy0, b, gy1))
+        E(cv, sx + 18, floor - 40, sx + 34, floor - 36, "#f0f0e0", 0.9)
     elif kind == "bar":
         for x in range(a + 2, b - 6, 9):                              # bottles on the back bar
             E(cv, x, gy0 + 10, x + 2, gy0 + 18, rng.choice(["#60a040", "#c08030", "#c0c0d0"]), 0.6)
         E(cv, a, gy0 + 19, b, gy0 + 20, "#40101a")
         E(cv, a, floor - 12, b, floor - 9, "#3a1810", 0.9)
-        for x in range(a + 4, b - 4, 12):
+        for x in range(a + 2, b - 14, 18):
             if rng.random() < 0.7:
-                E(cv, x, floor - 24, x + 6, floor - 9, INK)
-                E(cv, x + 1, floor - 29, x + 5, floor - 24, INK)
+                person(cv, x, floor - 6, "back", scale=2, clip=(a, gy0, b, gy1))
         # neon beer signs hanging in the glass
         nx = a + w // 2 - 8
         ring = C("#2ae0ff")
@@ -557,14 +628,80 @@ def display(cv, rng, P, kind, a, b, gy0, gy1, sc):
     return True
 
 
-def storefront(cv, cfg, P, x0, x1, gf_top, base, kind):
+CLOSED_AT_NIGHT = {"pawn", "barber", "records"}
+
+
+def stair_door(cv, P, x, gf_top, base, door_w):
+    """The building's own street door: a stairwell up to the apartments (and the detective's office)."""
+    top = gf_top + 4
+    stone = base * 1.5
+    cv.r(x - 5, top - 4, x + door_w + 5, m.WALK_TOP, stone * 0.8)               # stone surround
+    cv.r(x - 5, top - 4, x + door_w + 5, top - 1, stone)
+    cv.r(x - 6, top - 6, x + door_w + 6, top - 4, stone * 1.15)                  # little cornice
+    cv.r(x - 1, top, x + door_w + 1, m.WALK_TOP, (16, 12, 10))
+    E(cv, x + 2, top + 1, x + door_w - 2, top + 9, "#ffd8a0", 0.55)              # lit transom over the door
+    for k in range(x + 4, x + door_w - 3, 4):
+        cv.r(k, top + 1, k + 1, top + 9, (30, 22, 16))
+    text(cv, x + door_w // 2 - 5, top + 2, "21", C("#402a10"))
+    gy0 = top + 11
+    dcol = C("#3a2418")
+    cv.r(x, gy0, x + door_w, m.WALK_TOP - 1, dcol)
+    cv.r(x + 3, gy0 + 3, x + door_w - 3, gy0 + 30, (10, 8, 8))                   # glass, stair light behind
+    E(cv, x + 4, gy0 + 4, x + door_w - 4, gy0 + 29, "#ffc890", 0.35)
+    for k in range(gy0 + 12, gy0 + 29, 4):                                       # the stairs, seen through it
+        E(cv, x + 4 + (k - gy0 - 12) // 2, k, x + door_w - 4, k + 1, "#ffc890", 0.15)
+    cv.r(x + 3, gy0 + 34, x + door_w - 3, m.WALK_TOP - 5, dcol * 1.3)            # panel
+    cv.r(x + 4, gy0 + 35, x + door_w - 4, m.WALK_TOP - 6, dcol * 0.85)
+    cv.r(x + door_w - 6, gy0 + 32, x + door_w - 4, gy0 + 34, (200, 170, 90))     # knob
+    cv.r(x + door_w + 2, gy0 + 6, x + door_w + 4, gy0 + 18, (150, 140, 110))     # buzzer panel
+    for k in range(gy0 + 7, gy0 + 18, 3):
+        cv.p(x + door_w + 3, k, (60, 40, 30))
+    E(cv, x + door_w // 2 - 1, top - 10, x + door_w // 2 + 2, top - 7, "#ffe0a0", 1.6)   # lamp over the door
+    cv.light(x + door_w / 2, top - 6, "#ffd090", 34, 0.9)
+    cv.r(x - 6, m.WALK_TOP - 3, x + door_w + 6, m.WALK_TOP, stone * 0.9)        # step
+    cv.office_door = len(getattr(cv, "doors", []))
+    cv.doors = getattr(cv, "doors", []) + [dict(x=int(x), y=int(gy0), w=int(door_w), h=int(m.WALK_TOP - 1 - gy0),
+                                                lit=True, color=[255, 200, 140])]
+
+
+def closed_for_the_night(cv, rng, kind, a, b, gy0, gy1):
+    """Lights off: the shop dims to a night light, the pawn shop pulls its gate across."""
+    cv.emi[gy0:gy1, a:b] *= 0.12
+    cv.emi[gy0:gy1, a:b] += C("#203048") * 0.25                    # a little street light on the glass
+    nx = a + (b - a) // 2
+    E(cv, nx - 1, gy0 + 4, nx + 1, gy0 + 6, "#ff3030", 0.8)          # alarm diode
+    if kind == "pawn":                                           # folding steel gate
+        for x in range(a, b, 6):
+            for y in range(gy0, gy1):
+                d = (y - gy0) % 12
+                k = d if d < 6 else 12 - d
+                cv.p(x + k, y, (90, 92, 100))
+                cv.p(x + 6 - k, y, (70, 72, 80))
+        cv.r(a, gy0, b, gy0 + 2, (110, 112, 120))
+        cv.r(a, gy1 - 2, b, gy1, (110, 112, 120))
+    else:
+        cx = a + 4
+        cv.r(cx, gy0 + 20, cx + 16, gy0 + 28, (190, 180, 150))      # sorry, we're closed
+        text(cv, cx + 1, gy0 + 22, "SHUT", C("#601010") * 0 + C("#000000"))
+        for k in range(cx + 2, cx + 15, 2):
+            cv.p(k, gy0 + 24, (110, 20, 20))
+    cv.wet[gy0:gy1, a:b] = 0.35
+
+
+def storefront(cv, cfg, P, x0, x1, gf_top, base, kind, stairs=False):
     rng = cv.rng
     base = C(base)
     inner_l, inner_r = x0 + 6, x1 - 6
     door_w = cfg.get("door_w", 16)
-    door_x = inner_l + 4 if rng.random() < 0.5 else inner_r - door_w - 4
+    if stairs:                                                   # the building's own door first, then the shop
+        stair_door(cv, P, inner_l + 6, gf_top, base, door_w)
+        inner_l += door_w + 16
+        door_x = inner_r - door_w - 4
+    else:
+        door_x = inner_l + 4 if rng.random() < 0.5 else inner_r - door_w - 4
     light, word = SHOP[kind]
     sc = C(light)
+    closed = kind in CLOSED_AT_NIGHT
     # sign board with the shop's name in neon (or painted, for the shut shop)
     sb0, sb1 = gf_top + 2, gf_top + 14
     cv.r(inner_l, sb0, inner_r, sb1, base * 0.45)
@@ -572,7 +709,7 @@ def storefront(cv, cfg, P, x0, x1, gf_top, base, kind):
     neon = C(cfg.get("board_neon") or "#ffe02a")
     tw = len(word) * 4 * 2 - 2
     tx = (inner_l + inner_r) // 2 - tw // 2
-    if kind == "shuttered":
+    if kind == "shuttered" or closed:                            # sign switched off: just the painted letters
         for i, ch in enumerate(word):
             g = FONT.get(ch, [])
             for r, row in enumerate(g):
@@ -589,6 +726,9 @@ def storefront(cv, cfg, P, x0, x1, gf_top, base, kind):
             continue
         cv.r(a - 1, gy0 - 1, b + 1, gy1 + 1, (24, 22, 22))
         lit = display(cv, rng, P, kind, a, b, gy0, gy1, sc)
+        if closed:
+            closed_for_the_night(cv, rng, kind, a, b, gy0, gy1)
+            lit = False
         if lit:
             cv.light((a + b) / 2, m.WALK_TOP + 4, sc, 46, 0.8 if kind != "bar" else 0.5)
         cv.r(a, gy1, b, gy1 + 6, base * 0.7)                         # bulkhead
@@ -600,8 +740,13 @@ def storefront(cv, cfg, P, x0, x1, gf_top, base, kind):
     door_h = m.WALK_TOP - gy0
     if lit:
         cv.r(door_x + 3, gy0 + 3, door_x + door_w - 3, gy0 + int(door_h * 0.45), sc * 0.5, layer="emi")
-        if kind in ("diner", "laundromat", "deli", "barber", "records", "noodle"):
+        if kind in ("diner", "laundromat", "deli", "noodle"):
             text(cv, door_x + 4, gy0 + 6, "OPEN", C("#ff3050"))
+    elif closed:
+        cv.r(door_x + 3, gy0 + 3, door_x + door_w - 3, gy0 + int(door_h * 0.45), (10, 10, 14))
+        cv.r(door_x + 5, gy0 + 8, door_x + door_w - 5, gy0 + 16, (200, 190, 160))      # CLOSED card
+        for k in range(door_x + 7, door_x + door_w - 7, 2):
+            cv.p(k, gy0 + 12, (120, 20, 20))
     else:
         cv.r(door_x + 3, gy0 + 3, door_x + door_w - 3, gy0 + int(door_h * 0.45), P["win_off"])
     cv.r(door_x + door_w - 5, gy0 + int(door_h * 0.6), door_x + door_w - 3, gy0 + int(door_h * 0.6) + 2, (190, 160, 90))
@@ -611,12 +756,12 @@ def storefront(cv, cfg, P, x0, x1, gf_top, base, kind):
     cv.doors = getattr(cv, "doors", []) + [dict(x=int(door_x), y=int(gy0), w=int(door_w), h=int(m.WALK_TOP - 1 - gy0),
                                                 lit=bool(lit), color=[int(v) for v in np.clip(sc if lit else C("#ffbe78"), 0, 255)])]
     cv.r(door_x - 3, m.WALK_TOP - 2, door_x + door_w + 3, m.WALK_TOP, base * 0.9)
-    if kind == "barber":                                         # striped pole by the door
+    if kind == "barber":                                         # striped pole by the door (switched off)
         px = door_x - 8 if door_x - 8 > inner_l else door_x + door_w + 4
         for y in range(gy0 + 10, gy0 + 40):
             for xx in range(px, px + 4):
                 stripe = ((y + xx) // 3) % 3
-                cv.p(xx, y, ["#ff3030", "#f0f0f0", "#3050ff"][stripe], layer="emi")
+                cv.p(xx, y, C(["#ff3030", "#f0f0f0", "#3050ff"][stripe]) * (0.45 if closed else 1), layer="alb" if closed else "emi")
         cv.r(px - 1, gy0 + 8, px + 5, gy0 + 10, (180, 180, 190))
         cv.r(px - 1, gy0 + 40, px + 5, gy0 + 42, (180, 180, 190))
     # awning on some shops
@@ -654,76 +799,148 @@ def balcony(cv, x, y, ww):
             cv.p(k + (j if k == x0 + 1 else -j) // 2, y + 4 + j, iron)
 
 
-def alley(cv, P, x0, x1, top):
-    """A narrow alley between two buildings, receding to a back wall."""
+def line(cv, xa, ya, xb, yb, col, layer="alb", occ=True):
+    n = int(max(abs(xb - xa), abs(yb - ya))) + 1
+    for k in range(n + 1):
+        t = k / max(1, n)
+        x, y = int(round(xa + (xb - xa) * t)), int(round(ya + (yb - ya) * t))
+        cv.p(x, y, col, layer=layer)
+        if occ and 0 <= x < m.W and 0 <= y < m.H:
+            cv.occ[y, x] = True
+
+
+def alley(cv, P, x0, x1, top_l, top_r):
+    """A wide alley running away from us, one-point perspective, out onto the next street."""
     rng = cv.rng
-    w = x1 - x0
-    back_y = m.WALK_TOP - 40                                     # where the alley floor meets the back wall
-    vx0, vx1 = x0 + 9, x1 - 9                                     # back wall edges (perspective)
-    back_top = top
-    # side walls: dark brick wedges converging to the back
-    for y in range(back_top, m.WALK_TOP):
-        t = 1.0 if y < back_y else 1 - (y - back_y) / (m.WALK_TOP - back_y)
-        lw = int(9 * t)
-        for xx in range(x0, x0 + lw):
-            shade = 0.55 + 0.15 * (((y // 4) + (xx // 6)) % 2) if y % 4 else 0.4
-            cv.p(xx, y, C("#5a4044") * shade)
-        for xx in range(x1 - lw, x1):
-            shade = 0.45 + 0.12 * (((y // 4) + (xx // 6)) % 2) if y % 4 else 0.32
-            cv.p(xx, y, C("#5a4044") * shade)
-        cv.p(x0, y, (90, 80, 96))                                # corner highlights
-        cv.p(x1 - 1, y, (70, 62, 76))
-    # back wall of the building behind, with one lit window and a door under a bulb
-    for y in range(back_top, back_y):
-        for xx in range(vx0, vx1):
-            v = 0.35 if (y % 3 == 0 or (xx + (y // 3) * 2) % 6 == 0) else 0.5
-            cv.p(xx, y, C("#40303a") * v)
-    wy = back_y - 70
-    cv.r(vx0 + 6, wy, vx1 - 6, wy + 14, (10, 8, 10))
-    E(cv, vx0 + 7, wy + 1, vx1 - 7, wy + 13, "#ffbe78", 0.55)
-    E(cv, vx0 + 7, wy + 1, vx0 + 10, wy + 13, "#a03040", 0.6)
-    dx = (vx0 + vx1) // 2 - 4
-    cv.r(dx, back_y - 22, dx + 9, back_y, (26, 22, 20))
-    E(cv, dx + 3, back_y - 28, dx + 6, back_y - 26, "#ffe0a0", 1.8)    # bare bulb
-    cv.light(dx + 4, back_y - 24, "#ffd090", 60, 1.6)
-    cv.light((x0 + x1) / 2, m.WALK_TOP - 8, P["shop"] if "shop" in P else C("#ff60b0"), 30, 0.5)   # street spill at the mouth
-    cv.cones.append((dx + 4, back_y - 26, back_y, 0.45, C("#ffd090"), 0.5))
-    # floor: wet cobbles running toward us, a puddle catching the bulb
-    for y in range(back_y, m.WALK_TOP):
-        t = (y - back_y) / (m.WALK_TOP - back_y)
-        a = int(vx0 - (vx0 - x0) * t)
-        b = int(vx1 + (x1 - vx1) * t)
-        for xx in range(a, b):
-            v = 0.6 + 0.25 * (((xx // 3) + (y // 2)) % 2)
-            cv.p(xx, y, C("#4a4a58") * v)
-        cv.wet[y, max(0, a):min(m.W, b)] = 0.8
-    # dumpster, bags, a cat
-    d0 = x0 + 6
-    cv.r(d0, m.WALK_TOP - 22, d0 + 18, m.WALK_TOP - 4, (50, 96, 66))
-    cv.r(d0 - 1, m.WALK_TOP - 24, d0 + 19, m.WALK_TOP - 21, (40, 74, 52))
-    cv.r(d0 + 2, m.WALK_TOP - 20, d0 + 16, m.WALK_TOP - 19, (70, 120, 86))
-    cv.r(d0 + 1, m.WALK_TOP - 4, d0 + 3, m.WALK_TOP - 1, (20, 20, 20))
-    cv.r(d0 + 15, m.WALK_TOP - 4, d0 + 17, m.WALK_TOP - 1, (20, 20, 20))
-    for bx in (x1 - 14, x1 - 9):
-        cv.r(bx, m.WALK_TOP - 9, bx + 7, m.WALK_TOP - 2, (18, 18, 22))
-        cv.r(bx + 1, m.WALK_TOP - 8, bx + 3, m.WALK_TOP - 6, (50, 50, 60))
-    cv.p(d0 + 8, m.WALK_TOP - 27, (200, 230, 80), layer="emi")
-    cv.p(d0 + 10, m.WALK_TOP - 27, (200, 230, 80), layer="emi")
-    # fire escape zig-zagging up the alley's side wall (that's where they belong)
-    iron = C("#18181c")
-    for fy in range(top + 30, back_y - 30, 40):
-        cv.r(x0 + 2, fy, x0 + 9, fy + 2, iron)
-        for k in range(36):
-            cv.p(x0 + 2 + (k % 7), fy + 2 + k, iron)
-    # clothesline and a dripping pipe across the gap
-    for k in range(w):
-        sag = int(3 * math.sin(math.pi * k / w))
-        cv.p(x0 + k, top + 60 + sag, (20, 20, 24))
-        if k % 7 == 3:
-            cv.r(x0 + k, top + 61 + sag, x0 + k + 4, top + 67 + sag, rng.choice(["#c0c0c8", "#902030", "#304a80"]))
-    cv.occ[top:m.WALK_TOP, max(0, x0):min(m.W, x1)] = True
-    # steam from a vent low on the side wall
-    return dict(x0=int(x0), x1=int(x1), back_y=int(back_y), vent_x=int(x1 - 6), vent_y=int(m.WALK_TOP - 30))
+    cx = (x0 + x1) / 2
+    vy = m.WALK_TOP - 92                     # eye height: the vanishing point
+    S = 0.30                                 # how small the far end is
+    def P_(x, y, s):                         # a point at mouth position (x, y) pushed back to scale s
+        return cx + (x - cx) * s, vy + (y - vy) * s
+    fx0, fy = P_(x0, m.WALK_TOP, S)
+    fx1, _ = P_(x1, m.WALK_TOP, S)
+    brick = C("#4e3a3e")
+    # ---- the next street, seen through the far end
+    sfar = S * 0.82
+    gy = vy + (m.WALK_TOP - vy) * sfar        # far street's sidewalk line
+    face_top = vy + (m.WALK_TOP - 330 - vy) * sfar
+    for y in range(int(face_top), int(gy)):
+        for x in range(int(fx0), int(fx1) + 1):
+            v = 0.55 if (y % 2 == 0 or (x + (y // 2) * 2) % 5 == 0) else 0.7
+            cv.p(x, y, C("#3a3040") * v)
+    for wy in range(int(face_top) + 4, int(gy) - 14, 9):        # its windows, small and far
+        for wx in range(int(fx0) + 2, int(fx1) - 3, 6):
+            if rng.random() < 0.45:
+                E(cv, wx, wy, wx + 3, wy + 5, rng.choice(ROOM_COLS), 0.6)
+            else:
+                cv.r(wx, wy, wx + 3, wy + 5, P["win_off"])
+    sx = int(fx0) + 4                                           # a shop glowing at street level
+    E(cv, sx, gy - 12, int(fx1) - 4, gy - 3, "#ffb060", 0.8)
+    E(cv, sx + 2, gy - 15, int(fx1) - 6, gy - 13, "#2ae0ff", 1.2)
+    cv.light((fx0 + fx1) / 2, gy - 6, "#ffb060", 30, 0.8)
+    for y in range(int(gy), int(fy)):                           # its wet road, catching the light
+        t = (y - gy) / max(1, fy - gy)
+        for x in range(int(fx0), int(fx1) + 1):
+            cv.p(x, y, C("#2a2834") * (0.8 + 0.2 * ((x + y) % 2)))
+        cv.wet[y, max(0, int(fx0)):int(fx1) + 1] = 0.9
+    lx = int(fx1) - 8                                           # a street lamp over there
+    line(cv, lx, gy, lx, gy - 28, (40, 40, 48))
+    E(cv, lx - 2, gy - 30, lx + 2, gy - 28, "#60e0ff", 1.5)
+    cv.light(lx, gy - 26, "#60e0ff", 26, 0.9)
+    cv.occ[max(0, int(face_top)):int(fy) + 1, max(0, int(fx0)):int(fx1) + 1] = True
+    # ---- side walls (the sides of the two buildings), bricks in perspective
+    for side, xe, fxe, tp in ((0, x0, fx0, top_l), (1, x1, fx1, top_r)):
+        for x in range(int(min(xe, fxe)), int(max(xe, fxe)) + 1):
+            t = (x - xe) / (fxe - xe) if fxe != xe else 1
+            sc = 1 / (1 + t * (1 / S - 1))                       # depth scale along the wall
+            sc = 1 - t * (1 - S)
+            ytop = vy + (tp - vy) * sc
+            ybot = vy + (m.WALK_TOP - vy) * sc
+            depth = 1 / sc
+            for y in range(int(ytop), int(ybot) + 1):
+                hm = vy + (y - vy) / sc                         # height on the wall at the mouth
+                row = int((m.WALK_TOP - hm) // 6)
+                joint = int((depth * 22 + (row % 2) * 0.5 * 22 / 2) * 1) % 22 == 0
+                mortar = (int(m.WALK_TOP - hm) % 6 == 0) or joint
+                shade = (0.62 if side == 0 else 0.48) * (0.55 + 0.45 * sc)
+                cv.p(x, y, brick * (0.6 if mortar else 1.0) * shade)
+                cv.occ[y, x] = True if 0 <= x < m.W and 0 <= y < m.H else False
+    # ---- the alley floor: wet cobbles running away, a gutter down the middle
+    for y in range(int(fy), m.WALK_TOP):
+        sc = (y - vy) / (m.WALK_TOP - vy)
+        a_ = cx + (x0 - cx) * sc
+        b_ = cx + (x1 - cx) * sc
+        depth = 1 / sc
+        for x in range(int(a_), int(b_) + 1):
+            xm = cx + (x - cx) / sc
+            cob = ((int(xm) // 7) + int(depth * 9)) % 2
+            v = 0.55 + 0.2 * cob
+            if abs(xm - cx) < 3:
+                v = 0.35
+            cv.p(x, y, C("#4a4656") * v * (0.6 + 0.4 * sc))
+            if 0 <= x < m.W:
+                cv.occ[y, x] = True
+        cv.wet[y, max(0, int(a_)):min(m.W, int(b_) + 1)] = 0.85
+    # ---- things along the walls
+    def wall_pt(side, s, hm):
+        xe = x0 if side == 0 else x1
+        return cx + (xe - cx) * s, vy + (hm - vy) * s
+    iron = C("#1a1a20")
+    # fire escape on the left wall: landings, railings, ladders
+    for hm in (m.WALK_TOP - 150, m.WALK_TOP - 230, m.WALK_TOP - 310):
+        for s0, s1 in ((0.85, 0.5),):
+            a0 = wall_pt(0, s0, hm); a1 = wall_pt(0, s1, hm)
+            o0 = (a0[0] + 16 * s0, a0[1]); o1 = (a1[0] + 16 * s1, a1[1])
+            line(cv, *a0, *a1, iron); line(cv, *o0, *o1, iron); line(cv, *a0, *o0, iron); line(cv, *a1, *o1, iron)
+            r0 = (o0[0], o0[1] - 14 * s0); r1 = (o1[0], o1[1] - 14 * s1)
+            line(cv, *r0, *r1, iron)
+            for k in range(6):
+                t = k / 5
+                xa, ya = o0[0] + (o1[0] - o0[0]) * t, o0[1] + (o1[1] - o0[1]) * t
+                line(cv, xa, ya, xa, ya - 14 * (s0 + (s1 - s0) * t), iron)
+            b0 = wall_pt(0, 0.62, hm + 80)
+            line(cv, a1[0] + 4, a1[1], b0[0] + 6, b0[1], iron)       # ladder down
+    # a back door on the right wall under a bare bulb
+    d0 = wall_pt(1, 0.72, m.WALK_TOP); d1 = wall_pt(1, 0.6, m.WALK_TOP)
+    t0 = wall_pt(1, 0.72, m.WALK_TOP - 80); t1 = wall_pt(1, 0.6, m.WALK_TOP - 80)
+    for x in range(int(min(d0[0], d1[0])), int(max(d0[0], d1[0])) + 1):
+        t = (x - d0[0]) / (d1[0] - d0[0]) if d1[0] != d0[0] else 0
+        ya = t0[1] + (t1[1] - t0[1]) * t
+        yb = d0[1] + (d1[1] - d0[1]) * t
+        cv.r(x, ya, x + 1, yb, (34, 26, 22))
+    bx, by = wall_pt(1, 0.66, m.WALK_TOP - 96)
+    E(cv, bx - 1, by - 1, bx + 2, by + 2, "#ffe0a0", 1.8)
+    cv.light(bx, by + 4, "#ffd090", 70, 1.5)
+    cv.cones.append((bx, by, m.WALK_TOP, 0.5, C("#ffd090"), 0.45))
+    # pipes running along the right wall
+    for hm in (m.WALK_TOP - 120, m.WALK_TOP - 128):
+        line(cv, *wall_pt(1, 1.0, hm), *wall_pt(1, S, hm), (60, 62, 70))
+    # dumpster and bags near the mouth, a cat on the lid
+    dx0 = x0 + 14
+    cv.r(dx0, m.WALK_TOP - 30, dx0 + 34, m.WALK_TOP - 4, (50, 96, 66))
+    cv.r(dx0 - 1, m.WALK_TOP - 33, dx0 + 35, m.WALK_TOP - 29, (40, 74, 52))
+    cv.r(dx0 + 2, m.WALK_TOP - 27, dx0 + 32, m.WALK_TOP - 26, (70, 120, 86))
+    for k in (dx0 + 2, dx0 + 30):
+        cv.r(k, m.WALK_TOP - 4, k + 3, m.WALK_TOP - 1, (20, 20, 20))
+    person_free = 0
+    cv.r(dx0 + 20, m.WALK_TOP - 38, dx0 + 26, m.WALK_TOP - 33, INK)
+    cv.r(dx0 + 24, m.WALK_TOP - 41, dx0 + 27, m.WALK_TOP - 37, INK)
+    cv.p(dx0 + 25, m.WALK_TOP - 39, (200, 230, 80), layer="emi")
+    for bx_ in (x1 - 30, x1 - 22, x1 - 26):
+        cv.r(bx_, m.WALK_TOP - 10, bx_ + 9, m.WALK_TOP - 2, (18, 18, 24))
+        cv.r(bx_ + 2, m.WALK_TOP - 9, bx_ + 4, m.WALK_TOP - 7, (54, 54, 66))
+    # clotheslines and wires across the gap
+    for k_, hm in enumerate((m.WALK_TOP - 200, m.WALK_TOP - 270)):
+        s_ = 0.7 - 0.15 * k_
+        a = wall_pt(0, s_, hm); b = wall_pt(1, s_, hm)
+        n = int(b[0] - a[0])
+        for k in range(n):
+            sag = 5 * s_ * math.sin(math.pi * k / max(1, n))
+            cv.p(a[0] + k, a[1] + sag, (24, 24, 30))
+            if k_ == 0 and k % 9 == 4 and 4 < k < n - 6:
+                cv.r(a[0] + k, a[1] + sag + 1, a[0] + k + 5, a[1] + sag + 9,
+                     rng.choice(["#c0c0c8", "#902030", "#304a80", "#c8a040"]))
+    return dict(x0=int(x0), x1=int(x1), far_x0=int(fx0), far_x1=int(fx1), far_y=int(fy))
 
 
 def manhole(cv, mx, my, road):
@@ -747,3 +964,117 @@ def manhole(cv, mx, my, road):
         cv.r(mx + x, my - 1, mx + x + 3, my + 1, (150, 70, 40), layer="emi")
     cv.r(mx - 15, my - 6, mx + 15, my - 5, (120, 120, 135))       # top edge catches the light
     cv.light(mx, my - 4, "#ff9060", 18, 0.4)
+
+
+# ------------------------------------------------------------------ bus stop + bus
+BUS_STOP_X = 836          # left edge of the shelter, in world pixels
+
+
+def bus_stop_back(cv, x):
+    """The parts of the stop that stand behind people: the lit ad panel and the bench."""
+    y_top = m.WALK_TOP - 34
+    # back wall: dark glass with the poster lightbox at the right end
+    cv.r(x + 2, y_top, x + 46, m.CURB_TOP - 30, (20, 26, 34), 0.5)
+    cv.r(x + 46, y_top, x + 64, m.CURB_TOP - 26, (30, 30, 36))
+    E(cv, x + 48, y_top + 3, x + 62, m.CURB_TOP - 29, "#f0d8ff", 0.75)
+    E(cv, x + 50, y_top + 8, x + 60, y_top + 22, "#ff2aa0", 0.9)            # the poster: a face in pink
+    E(cv, x + 52, y_top + 11, x + 58, y_top + 18, "#2a0a20", 1.0)
+    E(cv, x + 50, y_top + 28, x + 60, y_top + 31, "#202030", 1.0)
+    cv.light(x + 55, m.WALK_TOP + 6, "#f0c8ff", 34, 0.7)
+    # bench
+    cv.r(x + 6, m.CURB_TOP - 30, x + 42, m.CURB_TOP - 27, (90, 70, 50))
+    cv.r(x + 6, m.CURB_TOP - 27, x + 42, m.CURB_TOP - 26, (40, 30, 24))
+    for lx in (x + 8, x + 38):
+        cv.r(lx, m.CURB_TOP - 26, lx + 2, m.CURB_TOP - 18, (30, 30, 34))
+
+
+def bus_stop_front(cv, x):
+    """Roof, posts and the sign: they stand in front of the people waiting."""
+    roof_y = m.WALK_TOP - 44
+    cv.r(x - 4, roof_y, x + 68, roof_y + 4, (60, 64, 74))
+    cv.r(x - 4, roof_y, x + 68, roof_y + 1, (120, 124, 136))
+    E(cv, x + 4, roof_y + 4, x + 60, roof_y + 5, "#d0f0ff", 0.8)           # strip light under the roof
+    cv.cones.append((x + 32, roof_y + 5, m.CURB_TOP, 0.35, C("#d0f0ff"), 0.25))
+    for px in (x - 2, x + 64):
+        cv.r(px, roof_y + 4, px + 2, m.CURB_TOP - 1, (50, 54, 62))
+        cv.r(px, roof_y + 4, px + 1, m.CURB_TOP - 1, (100, 104, 116))
+    sx = x - 12                                                            # the bus stop sign
+    cv.r(sx, roof_y - 16, sx + 2, m.CURB_TOP - 1, (60, 62, 70))
+    cv.r(sx - 6, roof_y - 26, sx + 8, roof_y - 12, (230, 230, 220))
+    cv.r(sx - 5, roof_y - 25, sx + 7, roof_y - 22, (200, 30, 40))
+    text(cv, sx - 5, roof_y - 20, "BUS", C("#102060") * 0 + C("#202020"))
+    for k in range(sx - 4, sx + 7):                                       # little bus pictogram
+        cv.p(k, roof_y - 16, (30, 60, 140))
+    cv.r(sx - 4, roof_y - 18, sx + 7, roof_y - 15, (30, 60, 140))
+
+
+def bus_sprite():
+    """A city bus driving left, two frames: doors shut, doors open. Returns RGBA, front-door and rear-door centres."""
+    W_, H_ = 240, 84
+    out = np.zeros((H_, W_ * 2, 4), np.uint8)
+    for f in range(2):
+        img = np.zeros((H_, W_, 3))
+        a = np.zeros((H_, W_))
+        def R(x0, y0, x1, y1, col):
+            img[y0:y1, x0:x1] = C(col) if isinstance(col, str) else col
+            a[y0:y1, x0:x1] = 255
+        R(2, 6, W_ - 2, 70, "#1c4250")                                   # body, two-tone
+        R(2, 6, W_ - 2, 12, "#14303a")
+        R(2, 42, W_ - 2, 46, "#c8b890")
+        R(0, 10, 2, 68, "#1c4250")
+        img[6, 2:W_ - 2] = C("#ff60b0") * 0.7 + img[6, 2:W_ - 2] * 0.3       # neon rim like the cars
+        R(4, 14, 20, 40, (40, 70, 90))                                    # windscreen
+        img[15:39, 5:19] += np.linspace(30, 0, 24)[:, None, None]
+        R(6, 8, 62, 14, (20, 14, 6))                                      # destination sign
+        for i, ch in enumerate("12 HARBR"):
+            g = FONT.get(ch)
+            if g:
+                for r_, row in enumerate(g):
+                    for c_, v_ in enumerate(row):
+                        if v_ == "1":
+                            img[8 + r_, 8 + i * 6 + c_ * 1] = C("#ffb020")
+        for wx in range(52, W_ - 12, 24):                                 # passenger windows, lit inside
+            R(wx, 16, wx + 20, 38, (255, 214, 160))
+            img[16:38, wx:wx + 20] *= np.linspace(0.75, 0.55, 22)[:, None, None]
+            if (wx // 24) % 3 != 1:                                       # heads and shoulders
+                hx = wx + 6 + (wx * 7) % 8
+                R(hx, 26, hx + 7, 38, (12, 10, 12))
+                R(hx + 1, 21, hx + 6, 27, (12, 10, 12))
+        for dx0 in (24, 150):                                             # front and rear doors
+            if f == 0:
+                R(dx0, 16, dx0 + 20, 68, (30, 44, 52))
+                R(dx0 + 2, 18, dx0 + 9, 66, (90, 110, 120))
+                R(dx0 + 11, 18, dx0 + 18, 66, (90, 110, 120))
+                R(dx0 + 9, 16, dx0 + 11, 68, (20, 30, 36))
+            else:                                                         # folded open: bright interior + step
+                R(dx0, 16, dx0 + 20, 68, (255, 220, 170))
+                img[16:68, dx0:dx0 + 20] *= np.linspace(0.9, 0.5, 52)[:, None, None]
+                R(dx0, 16, dx0 + 3, 68, (90, 110, 120))
+                R(dx0 + 17, 16, dx0 + 20, 68, (90, 110, 120))
+                R(dx0 + 3, 62, dx0 + 17, 64, (60, 50, 40))
+        R(64, 50, 140, 66, "#e8e0d0")                                     # ad on the side
+        R(66, 52, 96, 64, "#c02838")
+        for i, ch in enumerate("CASEFILE"):
+            g = FONT.get(ch)
+            if g:
+                for r_, row in enumerate(g):
+                    for c_, v_ in enumerate(row):
+                        if v_ == "1":
+                            img[55 + r_, 99 + i * 5 + c_] = C("#202020")
+        R(0, 54, 4, 60, (255, 250, 220))                                  # headlight
+        R(W_ - 4, 50, W_, 58, (255, 40, 50))                              # tail light
+        for wcx in (44, 200):                                             # wheels in their arches
+            for y in range(56, 84):
+                for x in range(wcx - 14, wcx + 15):
+                    d = ((x - wcx) ** 2 + (y - 72) ** 2) ** 0.5
+                    if d <= 14 and y >= 58:
+                        img[y, x] = (8, 8, 10)
+                        a[y, x] = 255
+                    if d <= 10:
+                        img[y, x] = (24, 24, 28) if d > 4 else (90, 90, 96)
+                        a[y, x] = 255
+        img[70:72, 2:W_ - 2] = np.where(a[70:72, 2:W_ - 2, None] > 0, img[70:72, 2:W_ - 2], (14, 14, 16))
+        a[70:72, 2:W_ - 2] = 255
+        out[:, f * W_:(f + 1) * W_, :3] = np.clip(img, 0, 255)
+        out[:, f * W_:(f + 1) * W_, 3] = a
+    return out, 34, 160

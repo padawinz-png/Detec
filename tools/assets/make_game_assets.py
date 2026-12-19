@@ -26,11 +26,17 @@ H = m.H
 WORLD_W = 1080
 FAR_W = 540
 ALLEY_AFTER = 3        # the alley sits after the third building
-ALLEY_W = 46
+ALLEY_W = 138        # three people wide; runs through to the next street
 THEME = dict(m.CONCEPTS[5])          # 6. Neon Chinatown
 THEME.update(rain=0, steam=[], car=None, vignette=False)
 NEONS = ["#ff2aa0", "#2ae0ff", "#ffe02a", "#ff2aa0", "#9a5cff", "#2ae0ff", "#ff5a2a"]
 BOARDS = ["#ffe02a", "#ff2aa0", "#2ae0ff", None, "#ff5a2a", None, "#ffe02a", "#9a5cff"]
+
+
+def OFFICE_DOOR_IDX(cv):
+    """Index of the office stairwell door in the (cropped) door list."""
+    kept = [i for i, d in enumerate(cv.doors) if d["x"] >= 0 and d["x"] + d["w"] <= WORLD_W]
+    return kept.index(cv.office_door)
 
 
 def set_width(w):
@@ -74,20 +80,30 @@ def render_near(seed):
     x, i = -6, 0
     lots = []
     alley_meta = None
+    forced_top = None
+    # the first building holds the detective's office: a plain tenement, laundromat downstairs
+    styles.remove("tenement"); styles.insert(0, "tenement")
+    shops.remove("laundromat"); shops.insert(0, "laundromat")
     while x < WORLD_W:
         style = styles[i % len(styles)]
         bw = int(rng.integers(150, 185)) if style == "loft" else int(rng.integers(115, 165))
+        if i == 0:
+            bw = 185                      # room for the stairwell door and a proper laundromat
         top = m.WALK_TOP - int(rng.integers(250, 390))
+        if forced_top is not None:
+            top, forced_top = forced_top, None
         cfg_b = dict(cfg, board_neon=BOARDS[i % len(BOARDS)])
         gf_top, cols, sx, ww, fh = v.paint_building(cv, cfg_b, P, x, x + bw, top, bld_cols[i % len(bld_cols)], style)
         lots.append((x, x + bw, gf_top, m.C(bld_cols[i % len(bld_cols)]), top, fh, cfg_b, shops[i % len(shops)]))
         x += bw
         i += 1
-        if i == ALLEY_AFTER:              # one alley per street
-            alley_meta = v.alley(cv, P, x, x + ALLEY_W, m.WALK_TOP - 230)
+        if i == ALLEY_AFTER:              # one alley per street, out to the next street behind
+            next_top = m.WALK_TOP - int(rng.integers(250, 390))
+            alley_meta = v.alley(cv, P, x, x + ALLEY_W, top, next_top)
             x += ALLEY_W
-    for (x0, x1, gf_top, base, top, fh, cfg_b, shop) in lots:
-        v.storefront(cv, cfg_b, P, x0, x1, gf_top, base, shop)
+            forced_top = next_top
+    for k, (x0, x1, gf_top, base, top, fh, cfg_b, shop) in enumerate(lots):
+        v.storefront(cv, cfg_b, P, x0, x1, gf_top, base, shop, stairs=(k == 0))
     signs = []
     for k, (x0, x1, gf_top, base, top, fh, cfg_b, _) in enumerate(lots):
         if rng.random() < 0.8:
@@ -100,14 +116,16 @@ def render_near(seed):
     m.paint_street(cv, cfg, P)
     for mx in manholes:
         v.manhole(cv, mx, 584, P["road"])
+    v.bus_stop_back(cv, v.BUS_STOP_X)
     before = np.concatenate([cv.alb, cv.emi], axis=2).copy()
     n_lights, n_cones = len(cv.lights), len(cv.cones)
     for lx in lamps:
         m.street_lamp(cv, lx, P, cfg)
     for k, px in enumerate(range(120, WORLD_W - 20, 140)):
         px += int(rng.integers(-20, 20))
-        if all(abs(px - lx) > 14 for lx in lamps):
+        if all(abs(px - lx) > 14 for lx in lamps) and not (v.BUS_STOP_X - 30 < px < v.BUS_STOP_X + 80):
             (m.hydrant if k % 3 == 0 else m.trash_can)(cv, px)
+    v.bus_stop_front(cv, v.BUS_STOP_X)
     # lamp posts and kerb props are drawn again in front of the people walking by
     front_mask = np.abs(np.concatenate([cv.alb, cv.emi], axis=2) - before).max(axis=2) > 0.5
     # the front layer is lit on its own, by the street lamps only: shop windows and signs sit
@@ -129,7 +147,8 @@ def render_near(seed):
     meta = dict(world_w=WORLD_W, height=H, walk_top=m.WALK_TOP, curb_top=m.CURB_TOP, road_top=m.ROAD_TOP,
                 feet_y=m.CURB_TOP - 14, lamps=lamps, signs=signs,
                 doors=[d for d in cv.doors if d["x"] >= 0 and d["x"] + d["w"] <= WORLD_W], manholes=manholes, manhole_y=584, far_w=FAR_W,
-                alley=alley_meta)
+                alley=alley_meta, bus_stop=dict(x0=v.BUS_STOP_X, x1=v.BUS_STOP_X + 64, sign_x=v.BUS_STOP_X - 12,
+                                                sign_y=m.WALK_TOP - 70), office_door=OFFICE_DOOR_IDX(cv))
     return rgba, front, meta
 
 
@@ -441,6 +460,9 @@ def main(out):
     Image.fromarray(ped_sheet(), "RGBA").save(os.path.join(out, "pedestrians.png"))
     car, gap_below, _ = car_sprite(7)
     Image.fromarray(car, "RGBA").save(os.path.join(out, "car.png"))
+    bus, front_door, rear_door = v.bus_sprite()
+    Image.fromarray(bus, "RGBA").save(os.path.join(out, "bus.png"))
+    meta.update(bus_w=bus.shape[1] // 2, bus_h=bus.shape[0], bus_front_door=front_door, bus_rear_door=rear_door)
     meta.update(sprite_w=FW, sprite_h=FH, idle_frames=2, walk_frames=6, back_frame=8, ped_w=PW, ped_h=PH, ped_looks=len(LOOKS), ped_frames=6, car_bottom_y=m.H - gap_below)
     with open(os.path.join(out, "scene.json"), "w") as f:
         json.dump(meta, f, indent=2)

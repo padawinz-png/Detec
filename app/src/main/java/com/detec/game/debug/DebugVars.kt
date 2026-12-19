@@ -54,6 +54,7 @@ object DebugVars {
 
     // ---- Traffic ----
     val carsPerMin = float("cars_per_min", "Cars per minute", "Traffic", 5f, 0f, 40f, 1f)
+    val busEvery = float("bus_every", "Bus comes every (s)", "Traffic", 45f, 10f, 180f, 5f)
     val pedsPerMin = float("peds_per_min", "Pedestrians per minute", "Traffic", 12f, 0f, 80f, 1f)
     val carSpeed = float("car_speed", "Car speed (px/s)", "Traffic", 100f, 30f, 300f, 10f)
     val showDoors = bool("show_doors", "Show door tap areas", "Gameplay", false)
