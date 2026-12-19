@@ -620,7 +620,9 @@ def render(design, cam_cfg, seed):
                 xx = int(sx + math.sin(k * 0.12) * 4 * scale + k * 0.1)
                 if 0 <= xx < W and 0 <= yy < H:
                     img[yy, xx] = img[yy, xx] * 0.82 + np.array([170, 165, 180]) * 0.18
-    cfg = dict(exposure=design.get("exposure", 1.35), levels=26, vignette=True)
+    if design.get("paint"):          # 2D overpaint hook (cutaway sections etc.)
+        img = design["paint"](img, cam, rng)
+    cfg = dict(exposure=design.get("exposure", 1.35), levels=26, vignette=design.get("vignette", True))
     P = {}
     return m.post(img, cfg, P, rng)
 
