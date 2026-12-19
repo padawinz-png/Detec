@@ -16,9 +16,9 @@ import java.net.URL
  * Checks GitHub Releases for a newer build and installs it.
  *
  * CI publishes every build of the main branch as a release tagged `build-<N>`
- * with the APK attached; N is the app's versionCode. Because the repository is
- * private, GitHub needs a personal access token (read access to the repo's
- * contents) to see the releases. It is entered once in the debug menu.
+ * with the APK attached; N is the app's versionCode. The repository is
+ * public, so no login is needed. If it ever goes private, a read-only GitHub
+ * token can be entered in the debug menu.
  */
 object Updater {
     data class Release(val buildNumber: Int, val name: String, val notes: String, val apkApiUrl: String?, val apkSize: Long)
@@ -43,7 +43,7 @@ object Updater {
             instanceFollowRedirects = false
             setRequestProperty("Accept", accept)
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            setRequestProperty("User-Agent", "Detec-Updater")
+            setRequestProperty("User-Agent", "Casefile-Updater")
             if (token.isNotEmpty()) setRequestProperty("Authorization", "Bearer $token")
         }
 
@@ -68,8 +68,7 @@ object Updater {
                         if (n > BuildConfig.VERSION_CODE) Result.Available(rel) else Result.UpToDate(n)
                     }
                     404 -> Result.Error(
-                        if (token.isEmpty()) "No releases visible. The repo is private, so add a GitHub token below."
-                        else "No releases found yet (or the token can't read this repo).")
+                        "No releases found yet.")
                     401, 403 -> Result.Error("GitHub refused the token (HTTP $code).")
                     else -> Result.Error("GitHub answered HTTP $code.")
                 }
@@ -123,7 +122,7 @@ object Updater {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         val id = installer.createSession(params)
         installer.openSession(id).use { s ->
-            s.openWrite("detec.apk", 0, apk.length()).use { out ->
+            s.openWrite("casefile.apk", 0, apk.length()).use { out ->
                 apk.inputStream().use { it.copyTo(out) }
                 s.fsync(out)
             }

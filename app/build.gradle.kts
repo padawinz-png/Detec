@@ -7,6 +7,9 @@ plugins {
 // compares this number with the newest GitHub release tag (build-<number>).
 val buildNumber = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
 
+// APK files come out as casefile-debug.apk
+base.archivesName.set("casefile")
+
 android {
     namespace = "com.detec.game"
     compileSdk = 35
@@ -48,4 +51,12 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

@@ -27,13 +27,27 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 
+      - name: Tests and screenshots
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      # Rendered off-device by the tests: the street, the door sequence and the tool windows.
+      - name: Publish screenshots
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ci-screenshots --yes --cleanup-tag || true
+          gh release create ci-screenshots app/build/screenshots/*.png --prerelease \
+            --title "Latest screenshots (build ${BUILD_NUMBER})" \
+            --notes "Rendered by the tests from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}." --target "${GITHUB_SHA}"
+
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk detec-build-${BUILD_NUMBER}.apk
+        run: cp app/build/outputs/apk/debug/casefile-debug.apk casefile-build-${BUILD_NUMBER}.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: detec-build-${{ github.run_number }}
-          path: detec-build-${{ github.run_number }}.apk
+          name: casefile-build-${{ github.run_number }}
+          path: casefile-build-${{ github.run_number }}.apk
 
       # Every build of main becomes a GitHub release; the in-app updater reads these.
       - name: Publish release
@@ -41,7 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${BUILD_NUMBER}" "detec-build-${BUILD_NUMBER}.apk" \
+          gh release create "build-${BUILD_NUMBER}" "casefile-build-${BUILD_NUMBER}.apk" \
             --title "Build ${BUILD_NUMBER}" \
             --notes "$(git log -1 --pretty=%B)" \
             --target "${GITHUB_SHA}"

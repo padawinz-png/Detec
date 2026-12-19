@@ -37,11 +37,25 @@ object DebugVars {
     // ---- Display ----
     val showFps = bool("show_fps", "Show FPS", "Display", true)
     val showTouches = bool("show_touches", "Show touch points", "Display", false)
+    val vignette = bool("vignette", "Vignette (dark edges)", "Display", true)
+    val parallax = bool("parallax", "Parallax skyline", "Display", true)
+    val zoom = float("zoom", "Camera zoom", "Display", 1f, 0.5f, 2f, 0.05f)
+
+    // ---- Weather ----
+    val rain = float("rain", "Rain amount", "Weather", 1f, 0f, 3f, 0.1f)
+    val rainAngle = float("rain_angle", "Rain slant", "Weather", 0.25f, -1f, 1f, 0.05f)
+    val steam = bool("steam", "Steam from manholes", "Weather", true)
+    val neonFlicker = bool("neon_flicker", "Flickering neon", "Weather", true)
 
     // ---- Gameplay ----
     val timeScale = float("time_scale", "Time scale", "Gameplay", 1f, 0.1f, 4f, 0.1f)
-    val testBox = bool("test_box", "Test: bouncing box (checks game loop and time scale)", "Gameplay", false)
-    val testBoxSpeed = float("test_box_speed", "Test box speed (px/s)", "Gameplay", 300f, 50f, 1500f, 50f)
+    val walkSpeed = float("walk_speed", "Detective walk speed (px/s)", "Gameplay", 40f, 10f, 160f, 5f)
+
+    // ---- Traffic ----
+    val carsPerMin = float("cars_per_min", "Cars per minute", "Traffic", 5f, 0f, 40f, 1f)
+    val pedsPerMin = float("peds_per_min", "Pedestrians per minute", "Traffic", 12f, 0f, 80f, 1f)
+    val carSpeed = float("car_speed", "Car speed (px/s)", "Traffic", 100f, 30f, 300f, 10f)
+    val showDoors = bool("show_doors", "Show door tap areas", "Gameplay", false)
 
     // ---- Updates ----
     val autoUpdateCheck = bool("auto_update_check", "Check for updates on launch", "Updates", true)

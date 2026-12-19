@@ -290,7 +290,7 @@ def paint_building(cv, cfg, P, x0, x1, top, base):
     cols = max(1, (x1 - x0 - 12) // (ww + 12))
     span = cols * ww + (cols - 1) * 12
     sx = x0 + (x1 - x0 - span) // 2
-    gf_top = WALK_TOP - 52
+    gf_top = WALK_TOP - cfg.get("gf_h", 52)
     y = top + 14
     while y + wh < gf_top - 8:
         for c in range(cols):
@@ -332,7 +332,7 @@ def storefront(cv, cfg, P, x0, x1, gf_top, base):
     rng = cv.rng
     sign_col = None
     inner_l, inner_r = x0 + 6, x1 - 6
-    door_w = 16
+    door_w = cfg.get("door_w", 16)
     door_x = inner_l + 4 if rng.random() < 0.5 else inner_r - door_w - 4
     lit = rng.random() < cfg.get("shop_lit", 0.75)
     sc = P.get("shop", P["win"])
@@ -382,9 +382,15 @@ def storefront(cv, cfg, P, x0, x1, gf_top, base):
     # recessed door
     cv.r(door_x - 2, gy0 - 2, door_x + door_w + 2, WALK_TOP, (18, 14, 12))
     cv.r(door_x, gy0, door_x + door_w, WALK_TOP - 1, C("#2a1e16"))
-    cv.r(door_x + 3, gy0 + 3, door_x + door_w - 3, gy0 + 20, sc * 0.5 if lit else P["win_off"],
+    door_h = WALK_TOP - gy0
+    cv.r(door_x + 3, gy0 + 3, door_x + door_w - 3, gy0 + int(door_h * 0.45), sc * 0.5 if lit else P["win_off"],
          layer="emi" if lit else "alb")
-    cv.p(door_x + door_w - 4, gy0 + 28, (190, 160, 90))
+    cv.r(door_x + door_w - 5, gy0 + int(door_h * 0.6), door_x + door_w - 3, gy0 + int(door_h * 0.6) + 2, (190, 160, 90))
+    if door_h > 50:   # panel moulding on big doors
+        cv.r(door_x + 3, gy0 + int(door_h * 0.52), door_x + door_w - 3, WALK_TOP - 5, C("#2a1e16") * 1.3)
+        cv.r(door_x + 4, gy0 + int(door_h * 0.52) + 1, door_x + door_w - 4, WALK_TOP - 6, C("#2a1e16") * 0.85)
+    cv.doors = getattr(cv, "doors", []) + [dict(x=int(door_x), y=int(gy0), w=int(door_w), h=int(WALK_TOP - 1 - gy0),
+                                                lit=bool(lit), color=[int(v) for v in np.clip(sc, 0, 255)])]
     cv.r(door_x - 3, WALK_TOP - 2, door_x + door_w + 3, WALK_TOP, base * 0.9)   # step
     # awning
     awn = P.get("awning")
@@ -460,15 +466,17 @@ def paint_street(cv, cfg, P):
                 if rng.random() < 0.85:
                     cv.p(x + k + (y - 556), y, P["lane"] * (0.7 + 0.3 * rng.random()))
     # storm drain and manhole
-    cv.r(30, CURB_TOP + 1, 52, ROAD_TOP + 2, (12, 12, 12))
-    for k in range(31, 52, 3):
-        cv.r(k, CURB_TOP + 2, k + 1, ROAD_TOP + 2, (45, 45, 48))
-    mx, my = 190, 584
-    for y in range(-5, 6):
-        for x in range(-16, 17):
-            if (x / 16) ** 2 + (y / 5) ** 2 <= 1:
-                v = 0.6 if (x + y) % 3 == 0 else 0.8
-                cv.p(mx + x, my + y, road * v + 10)
+    for dx0 in cfg.get("drains", [30]):
+        cv.r(dx0, CURB_TOP + 1, dx0 + 22, ROAD_TOP + 2, (12, 12, 12))
+        for k in range(dx0 + 1, dx0 + 22, 3):
+            cv.r(k, CURB_TOP + 2, k + 1, ROAD_TOP + 2, (45, 45, 48))
+    my = 584
+    for mx in cfg.get("manholes", [190]):
+        for y in range(-5, 6):
+            for x in range(-16, 17):
+                if (x / 16) ** 2 + (y / 5) ** 2 <= 1:
+                    v = 0.6 if (x + y) % 3 == 0 else 0.8
+                    cv.p(mx + x, my + y, road * v + 10)
     # wetness
     wet = cfg.get("wet", 1.0)
     cv.wet[WALK_TOP:CURB_TOP] = 0.25 * wet
@@ -490,7 +498,7 @@ def street_lamp(cv, x, P, cfg):
     iron = C("#18181b")
     hi = C("#34343a")
     lamp = P["lamp"]
-    base_y = CURB_TOP - 6
+    base_y = cfg.get("lamp_base", CURB_TOP - 6)
     cv.r(x - 4, base_y - 6, x + 4, base_y, iron)
     cv.r(x - 3, base_y - 10, x + 3, base_y - 6, iron)
     cv.r(x - 1, 300, x + 2, base_y - 10, iron)
@@ -689,7 +697,7 @@ def compose(cv, cfg, P):
             continue
         colr = src[ys, x].mean(axis=0)
         k = np.arange(ROAD_TOP, H)
-        a = 0.22 * (1 - (k - ROAD_TOP) / (H - ROAD_TOP)) * min(1.0, cols[x] / 6)
+        a = 0.12 * (1 - (k - ROAD_TOP) / (H - ROAD_TOP)) * min(1.0, cols[x] / 6)
         img[ROAD_TOP:, x] += colr * (a * cv.wet[ROAD_TOP:, x])[:, None]
     return img
 
@@ -777,7 +785,8 @@ def post(img, cfg, P, rng):
     img = 255 * (x * (1 + x / 2.2)) / (1 + x)
     img = np.clip(img * cfg.get("exposure", 1.25), 0, 255)
     v = 1 - 0.6 * (((XX - W / 2) / (W * 0.75)) ** 2 + ((YY - H * 0.55) / (H * 0.75)) ** 2)
-    img *= np.clip(v, 0.25, 1)[..., None]
+    if cfg.get("vignette", True):
+        img *= np.clip(v, 0.25, 1)[..., None]
     img += rng.normal(0, 3, (H, W, 1))                 # film grain
     levels = cfg.get("levels", 24)
     step = 255 / (levels - 1)

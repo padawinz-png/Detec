@@ -22,17 +22,15 @@ class MainActivity : Activity() {
         root.addView(GameView(this))
 
         val tools = hbox().apply { gravity = Gravity.END }
-        fun toolButton(label: String, onClick: () -> Unit) = button(label) { onClick() }.apply {
-            setTextColor(Color.rgb(220, 210, 190)); textSize = 13f
-            background = GradientDrawable().apply {
-                setColor(Color.argb(150, 30, 30, 36)); cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), Color.argb(120, 216, 170, 90))
+        fun toolButton(label: String, color: Int, onClick: () -> Unit) =
+            com.detec.game.ui.Noir.button(this, label, color) { onClick() }.apply {
+                textSize = 13f
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                background.alpha = 255
+                setShadowLayer(dp(6).toFloat(), 0f, 0f, color)
             }
-            minHeight = 0; minimumHeight = 0
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-        }
-        tools.addView(toolButton("💡 Suggestions") { SuggestionsDialog.show(this) }, wrapW.apply { marginEnd = dp(8) })
-        tools.addView(toolButton("🐞 Debug") { DebugMenu.show(this) }, wrapW)
+        tools.addView(toolButton("💡 Suggestions", com.detec.game.ui.Noir.PINK) { SuggestionsDialog.show(this) }, wrapW.apply { marginEnd = dp(8) })
+        tools.addView(toolButton("🐞 Debug", com.detec.game.ui.Noir.CYAN) { DebugMenu.show(this) }, wrapW)
         root.addView(tools, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END
         ).apply { setMargins(dp(12), dp(12), dp(12), dp(12)) })
