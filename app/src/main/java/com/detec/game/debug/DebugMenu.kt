@@ -116,7 +116,7 @@ object DebugMenu {
 
     private fun startInstall(a: Activity, r: Updater.Release, status: TextView) {
         if (!a.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(a, "Allow Detec to install apps, then press Download again.", Toast.LENGTH_LONG).show()
+            Toast.makeText(a, "Allow Casefile to install apps, then press Download again.", Toast.LENGTH_LONG).show()
             a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
             return
         }

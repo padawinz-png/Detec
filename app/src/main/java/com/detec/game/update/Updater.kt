@@ -43,7 +43,7 @@ object Updater {
             instanceFollowRedirects = false
             setRequestProperty("Accept", accept)
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            setRequestProperty("User-Agent", "Detec-Updater")
+            setRequestProperty("User-Agent", "Casefile-Updater")
             if (token.isNotEmpty()) setRequestProperty("Authorization", "Bearer $token")
         }
 
@@ -122,7 +122,7 @@ object Updater {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         val id = installer.createSession(params)
         installer.openSession(id).use { s ->
-            s.openWrite("detec.apk", 0, apk.length()).use { out ->
+            s.openWrite("casefile.apk", 0, apk.length()).use { out ->
                 apk.inputStream().use { it.copyTo(out) }
                 s.fsync(out)
             }

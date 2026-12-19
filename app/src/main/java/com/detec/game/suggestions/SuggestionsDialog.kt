@@ -33,7 +33,7 @@ object SuggestionsDialog {
             .putString("list", JSONArray(items).toString()).apply()
 
     fun formatForClaude(items: List<String>) = buildString {
-        append("Detec suggestions (from build ${BuildConfig.VERSION_CODE}):\n")
+        append("Casefile suggestions (from build ${BuildConfig.VERSION_CODE}):\n")
         items.forEachIndexed { i, s -> append("${i + 1}. $s\n") }
     }
 
@@ -80,7 +80,7 @@ object SuggestionsDialog {
                     Toast.makeText(a, "Nothing to copy yet.", Toast.LENGTH_SHORT).show()
                 } else {
                     val cm = a.getSystemService(ClipboardManager::class.java)
-                    cm.setPrimaryClip(ClipData.newPlainText("Detec suggestions", formatForClaude(items)))
+                    cm.setPrimaryClip(ClipData.newPlainText("Casefile suggestions", formatForClaude(items)))
                     Toast.makeText(a, "Copied ${items.size} suggestions. Paste them to Claude.", Toast.LENGTH_LONG).show()
                 }
             }

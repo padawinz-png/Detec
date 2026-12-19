@@ -1,4 +1,4 @@
-# Detec
+# Casefile (working title)
 
 A story-driven noir detective game for Android. Rainy, dark city; hyper-realistic pixel art.
 The screen is laid out bottom up as road, sidewalk, buildings, sky.
