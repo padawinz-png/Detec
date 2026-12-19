@@ -45,6 +45,15 @@ object DebugMenu {
         buildVars()
         body.addView(vars)
 
+        // ---------- actions ----------
+        body.addView(Noir.section(a, "Actions"))
+        body.addView(Noir.card(a).apply {
+            addView(Noir.button(a, "Light a cigarette", Noir.CYAN) {
+                DebugVars.smokeRequest = true
+                win.close()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        })
+
         // ---------- updates ----------
         body.addView(Noir.section(a, "Updates"))
         val upd = Noir.card(a)

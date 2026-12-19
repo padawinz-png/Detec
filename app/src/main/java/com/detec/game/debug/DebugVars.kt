@@ -51,6 +51,10 @@ object DebugVars {
     val timeScale = float("time_scale", "Time scale", "Gameplay", 1f, 0.1f, 4f, 0.1f)
     val walkSpeed = float("walk_speed", "Detective walk speed (px/s)", "Gameplay", 40f, 10f, 160f, 5f)
     val officeSize = float("office_size", "Detective size in the office", "Gameplay", 2.75f, 1.5f, 4f, 0.05f)
+    val smokeChance = float("smoke_chance", "Chance to light up while idle (%/s)", "Gameplay", 3f, 0f, 50f, 1f)
+
+    /** Set from the Debug menu; the game lights a cigarette the next time he's standing still outside. */
+    @Volatile var smokeRequest = false
 
     // ---- Traffic ----
     val carsPerMin = float("cars_per_min", "Cars per minute", "Traffic", 5f, 0f, 40f, 1f)

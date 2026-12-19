@@ -29,6 +29,8 @@ ALLEY_AFTER = 3        # the alley sits after the third building
 ALLEY_W = 138        # three people wide; runs through to the next street
 THEME = dict(m.CONCEPTS[5])          # 6. Neon Chinatown
 THEME.update(rain=0, steam=[], car=None, vignette=False)
+# distant windows: small warm and cool panes, not single pink dots that read as noise
+THEME.update(antenna_lights=False, far_win=(2, 3), far_win_cols=["#c8a060", "#a08860", "#7090b0", "#b07890"])
 NEONS = ["#ff2aa0", "#2ae0ff", "#ffe02a", "#ff2aa0", "#9a5cff", "#2ae0ff", "#ff5a2a"]
 BOARDS = ["#ffe02a", "#ff2aa0", "#2ae0ff", None, "#ff5a2a", None, "#ffe02a", "#9a5cff"]
 
@@ -70,7 +72,12 @@ def render_near(seed):
     cfg = dict(THEME, drains=[30, 330, 700, 980], manholes=manholes, lamp_base=m.CURB_TOP + 1,
                gf_h=100, door_w=30)   # doors big enough for the characters
     m.paint_sky(cv, cfg, P)
-    m.paint_far_city(cv, cfg, P)
+    # the distant skyline lives in far.png; here it only darkens the sky behind the near buildings.
+    # Its lit windows would be left glowing through their walls (walls only repaint albedo), which is
+    # where the stray coloured dots came from, so none are lit in this pass.
+    emi_before = cv.emi.copy()
+    m.paint_far_city(cv, dict(cfg, far_lit=0.0), P)
+    cv.emi = np.minimum(cv.emi, emi_before)          # it may darken the sky here, but never add light
     cv.occ[:] = False                      # from here on, everything belongs to the near layer
     bld_cols = ["#40303e", "#2e3240", "#3a2a30", "#30303a", "#44323a", "#2a2e3a"]
     styles = list(v.STYLES)
@@ -123,11 +130,11 @@ def render_near(seed):
         m.street_lamp(cv, lx, P, cfg)
     for k, px in enumerate(range(120, WORLD_W - 20, 140)):
         px += int(rng.integers(-20, 20))
-        if all(abs(px - lx) > 14 for lx in lamps) and not (v.BUS_STOP_X - 30 < px < v.BUS_STOP_X + v.BUS_STOP_W + 16):
-            (m.hydrant if k % 3 == 0 else m.trash_can)(cv, px)
+        if all(abs(px - lx) > 20 for lx in lamps) and not (v.BUS_STOP_X - 30 < px < v.BUS_STOP_X + v.BUS_STOP_W + 16):
+            (v.hydrant if k % 3 == 0 else v.trash_can)(cv, px)
     v.bus_stop_front(cv, v.BUS_STOP_X)
     # lamp posts and kerb props are drawn again in front of the people walking by
-    front_mask = np.abs(np.concatenate([cv.alb, cv.emi], axis=2) - before).max(axis=2) > 0.5
+    front_mask = np.abs(np.concatenate([cv.alb, cv.emi], axis=2) - before).max(axis=2) > 0.01
     # the front layer is lit on its own, by the street lamps only: shop windows and signs sit
     # behind the poles, so their light and bloom must not wash over them
     fcv = copy.copy(cv)
@@ -195,7 +202,24 @@ def neon_light(a):
     a[..., :3] = np.clip(a[..., :3], 0, 255)
 
 
-def frame_front(breath):
+def limb(a, pts, col, w=3, outline=True):
+    """A sleeve: thick line through the points, with a dark crease so it reads against the coat."""
+    if outline:
+        limb(a, pts, COAT_D * 0.7, w + 2, False)
+    for (x0, y0), (x1, y1) in zip(pts[:-1], pts[1:]):
+        n = int(max(abs(x1 - x0), abs(y1 - y0))) * 2 + 1
+        for k in range(n + 1):
+            px = x0 + (x1 - x0) * k / n
+            py = y0 + (y1 - y0) * k / n
+            put(a, round(px - w / 2), round(py), round(px - w / 2) + w, round(py) + 1, col)
+
+
+# Smoking poses: where the right hand goes, and where the cigarette's lit tip is (sprite pixels)
+SMOKE_POSES = ["pocket", "light", "hold", "puff"]
+SMOKE_TIPS = {"pocket": None, "light": (21, 22), "hold": (28, 34), "puff": (21, 22)}
+
+
+def frame_front(breath, arm=None):
     a = sprite_canvas(FW, FH)
     x, y = 5, FH - 2 - breath * 0     # feet line
     b = breath
@@ -216,10 +240,12 @@ def frame_front(breath):
     for k in range(12):
         dot(a, x + 6, y - 28 + k, COAT * 0.8)
         dot(a, x + 16, y - 26 + k, COAT * 0.8)
-    put(a, x + 1, y - 46 + b, x + 4, y - 26, COAT * 0.88)
-    put(a, x + 18, y - 46 + b, x + 21, y - 26, COAT * 0.88)
-    put(a, x + 2, y - 28, x + 5, y - 25, COAT_D)
-    put(a, x + 17, y - 28, x + 20, y - 25, COAT_D)
+    if arm != "light":
+        put(a, x + 1, y - 46 + b, x + 4, y - 26, COAT * 0.88)
+        put(a, x + 2, y - 28, x + 5, y - 25, COAT_D)
+    if arm is None:
+        put(a, x + 18, y - 46 + b, x + 21, y - 26, COAT * 0.88)
+        put(a, x + 17, y - 28, x + 20, y - 25, COAT_D)
     put(a, x + 4, y - 56 + b, x + 18, y - 50 + b, COAT * 1.05)
     put(a, x + 7, y - 54 + b, x + 15, y - 51 + b, COAT_D)
     put(a, x + 7, y - 61 + b, x + 15, y - 54 + b, SKIN)
@@ -233,8 +259,22 @@ def frame_front(breath):
     put(a, x + 6, y - 65 + b, x + 17, y - 63 + b, m.C("#7a1a2a"))
     put(a, x + 10, y - 69 + b, x + 13, y - 67 + b, HAT * 0.5)
     put(a, x + 3, y - 63 + b, x + 20, y - 62 + b, HAT * 2.2)
-    dot(a, x + 15, y - 55 + b, m.C("#ff8c40"))          # cigarette
-    dot(a, x + 16, y - 55 + b, m.C("#e0d8c8"))
+    sh = (x + 19, y - 45)                                # right shoulder
+    if arm == "pocket":                                  # hand inside the coat, finding the pack
+        limb(a, [sh, (x + 20, y - 38), (x + 15, y - 36)], COAT * 1.1)
+        put(a, x + 13, y - 38, x + 16, y - 35, SKIN * 0.8)
+        put(a, x + 12, y - 37, x + 14, y - 35, m.C("#e0d8c8"))        # the pack's corner
+    elif arm in ("light", "puff"):                       # hand up at the mouth
+        limb(a, [sh, (x + 21, y - 38), (x + 17, y - 52)], COAT * 1.1)
+        put(a, x + 15, y - 55, x + 18, y - 51, SKIN * 0.85)
+        put(a, x + 13, y - 56 + b, x + 16, y - 55 + b, m.C("#e0d8c8"))  # cigarette in the lips
+        if arm == "light":                               # left hand cupped round a lighter
+            limb(a, [(x + 3, y - 45), (x + 1, y - 38), (x + 8, y - 51)], COAT * 1.1)
+            put(a, x + 8, y - 54, x + 12, y - 50, SKIN * 0.8)
+    elif arm == "hold":                                  # resting, cigarette between two fingers
+        limb(a, [sh, (x + 21, y - 37), (x + 19, y - 43)], COAT * 1.1)
+        put(a, x + 18, y - 45, x + 21, y - 42, SKIN * 0.85)
+        put(a, x + 20, y - 44, x + 23, y - 43, m.C("#e0d8c8"))
     neon_light(a)
     return a
 
@@ -332,7 +372,7 @@ def frame_back(step):
 
 def sprite_sheet():
     frames = ([frame_front(0), frame_front(1)] + [frame_side(i) for i in range(6)]
-              + [frame_back(0), frame_back(1)])
+              + [frame_back(0), frame_back(1)] + [frame_front(0, p) for p in SMOKE_POSES])
     sheet = np.concatenate(frames, axis=1)
     return np.clip(sheet, 0, 255).astype(np.uint8)
 
@@ -463,6 +503,7 @@ def main(out):
     bus, front_door, rear_door = v.bus_sprite()
     Image.fromarray(bus, "RGBA").save(os.path.join(out, "bus.png"))
     meta.update(bus_w=bus.shape[1] // 2, bus_h=bus.shape[0], bus_front_door=front_door, bus_rear_door=rear_door)
+    meta.update(smoke_frame=10, smoke_tips=[list(SMOKE_TIPS[p]) if SMOKE_TIPS[p] else [-1, -1] for p in SMOKE_POSES])
     meta.update(sprite_w=FW, sprite_h=FH, idle_frames=2, walk_frames=6, back_frame=8, ped_w=PW, ped_h=PH, ped_looks=len(LOOKS), ped_frames=6, car_bottom_y=m.H - gap_below)
     with open(os.path.join(out, "scene.json"), "w") as f:
         json.dump(meta, f, indent=2)

@@ -133,13 +133,16 @@ def paint_far_city(cv, cfg, P):
                 cv.r(x + bw // 2, top - bw - 18, x + bw // 2 + 1, top, col, layer="emi")
             elif rng.random() < 0.3:
                 cv.r(x + bw // 2, top - rng.integers(10, 26), x + bw // 2 + 1, top, col, layer="emi")
-                cv.p(x + bw // 2, top - 10, "#ff2020", layer="emi")
+                if cfg.get("antenna_lights", True):
+                    cv.p(x + bw // 2, top - 10, "#ff2020", layer="emi")
             elif rng.random() < 0.3:
                 cv.r(x + 3, top - 6, x + bw - 3, top, col * 1.1, layer="emi")
-            for wy in range(top + 4, WALK_TOP - 4, 5):
-                for wx in range(x + 2, x + bw - 2, 3):
+            fw, fh = cfg.get("far_win", (1, 1))                   # window size in pixels
+            for wy in range(top + 4, WALK_TOP - 4, 4 + fh):
+                for wx in range(x + 2, x + bw - 1 - fw, 2 + fw):
                     if rng.random() < cfg.get("far_lit", 0.13):
-                        cv.p(wx, wy, P["win_far"] * (0.5 + 0.5 * rng.random()) * k, layer="emi")
+                        wc = P["win_far"] if "far_win_cols" not in cfg else C(cfg["far_win_cols"][rng.integers(len(cfg["far_win_cols"]))])
+                        cv.r(wx, wy, wx + fw, wy + fh, wc * (0.5 + 0.5 * rng.random()) * k, layer="emi")
             x += bw + rng.integers(-4, 3)
     if cfg.get("fog"):
         t = np.clip((YY[:WALK_TOP] - 150) / 280, 0, 1)[..., None] * cfg["fog"]

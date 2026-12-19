@@ -756,7 +756,6 @@ def closed_for_the_night(cv, rng, kind, a, b, gy0, gy1):
     cv.emi[gy0:gy1, a:b] *= 0.12
     cv.emi[gy0:gy1, a:b] += C("#203048") * 0.25                    # a little street light on the glass
     nx = a + (b - a) // 2
-    E(cv, nx - 1, gy0 + 4, nx + 1, gy0 + 6, "#ff3030", 0.8)          # alarm diode
     if kind == "pawn":                                           # folding steel gate
         for x in range(a, b, 6):
             for y in range(gy0, gy1):
@@ -775,6 +774,187 @@ def closed_for_the_night(cv, rng, kind, a, b, gy0, gy1):
     cv.wet[gy0:gy1, a:b] = 0.35
 
 
+# 5x7 letters for the shop signs, so each sign can have its own lettering
+FONT57 = {
+    "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+    "C": ["01111", "10000", "10000", "10000", "10000", "10000", "01111"],
+    "D": ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+    "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+    "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+    "H": ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "I": ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+    "L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+    "N": ["10001", "11001", "10101", "10101", "10011", "10001", "10001"],
+    "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+    "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+    "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+    "W": ["10001", "10001", "10001", "10101", "10101", "10101", "01010"],
+    "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    " ": ["00000"] * 7,
+}
+
+
+def glyph_mask(word, font, slant=0):
+    """Stamps a word into a boolean mask; slant shifts upper rows right (italics)."""
+    g0 = font[word[0]] if word[0] in font else font[" "]
+    gh, gw = len(g0), len(g0[0])
+    w = len(word) * (gw + 1) - 1 + slant
+    mk = np.zeros((gh, w), bool)
+    for i, ch in enumerate(word):
+        g = font.get(ch, font.get(" "))
+        for r, row in enumerate(g):
+            off = int(round(slant * (gh - 1 - r) / max(1, gh - 1)))
+            for c, v in enumerate(row):
+                if v == "1":
+                    mk[r, i * (gw + 1) + c + off] = True
+    return mk
+
+
+def stamp(cv, mk, x, y, col, layer="alb", k=1.0, scale=1):
+    ys, xs = np.nonzero(mk)
+    for yy, xx in zip(ys, xs):
+        cv.r(x + xx * scale, y + yy * scale, x + (xx + 1) * scale, y + (yy + 1) * scale, C(col) * k, layer=layer)
+
+
+def grow(mk):
+    out = mk.copy()
+    out[1:] |= mk[:-1]; out[:-1] |= mk[1:]; out[:, 1:] |= mk[:, :-1]; out[:, :-1] |= mk[:, 1:]
+    return out
+
+
+SIGN_STYLE = dict(   # board colour, lettering, letter colour, lit?
+    diner=("#2a0e10", "neon_italic", "#ff3a3a"),
+    pawn=("#0e0c08", "gold", "#e8c060"),
+    laundromat=("#2a6a88", "bubbly", "#ffffff"),
+    bar=("#1e1208", "neon", "#ffb040"),
+    noodle=("#7a1010", "painted", "#fff0d8"),
+    deli=("#1e4a2a", "serif", "#f0e4c0"),
+    shuttered=("#2a2a2a", "paper", "#b8b0a0"),
+    barber=("#e0e0e0", "painted", "#16306a"),
+    records=("#1a0a24", "neon_outline", "#ff60d0"),
+)
+
+
+def shop_sign(cv, rng, kind, word, l, r, sb0, sb1, lit):
+    """Each shop's board gets its own colours, lettering and a little emblem."""
+    board, style, col = SIGN_STYLE.get(kind, ("#202020", "neon", "#ffe02a"))
+    cx = (l + r) // 2
+    bh = sb1 - sb0
+    cv.r(l, sb0, r, sb1, C(board))
+    cv.r(l, sb0, r, sb0 + 1, C(board) * 1.6 + 10)                    # top edge catching light
+    cv.r(l, sb1 - 1, r, sb1, C(board) * 0.5)
+    if kind == "shuttered":                                          # a dead sign and a paper notice
+        mk = glyph_mask(word, FONT57)
+        stamp(cv, mk, cx - mk.shape[1] // 2, sb0 + 3, "#3a3a3a")
+        cv.r(cx - 14, sb1 + 6, cx + 14, sb1 + 16, (200, 192, 172))
+        stamp(cv, glyph_mask("FOR", FONT), cx - 12, sb1 + 8, "#802020")
+        stamp(cv, glyph_mask("LEASE", FONT), cx - 9, sb1 + 8, "#802020")
+        return
+    mk = glyph_mask(word, FONT57, slant=2 if style == "neon_italic" else 0)
+    if style in ("gold", "serif", "painted", "bubbly"):                 # bold strokes for painted letters
+        mk = np.pad(mk, ((0, 0), (0, 1)))
+        mk = mk | np.roll(mk, 1, 1)
+    tw = mk.shape[1]
+    emblem_w = 12
+    tx = cx - (tw + emblem_w) // 2 + emblem_w
+    ty = sb0 + (bh - 7) // 2
+    ex = tx - emblem_w                                               # emblem to the left of the word
+    on = lit
+    if style in ("neon", "neon_italic", "neon_outline"):
+        if style == "neon_outline":
+            mk = grow(mk) & ~mk
+            mk = np.pad(mk, ((0, 0), (0, 0)))
+        if on:
+            stamp(cv, grow(mk), tx, ty, col, "emi", 0.35)                # halo
+            stamp(cv, mk, tx, ty, col, "emi", 2.0)
+            stamp(cv, mk, tx, ty, "#ffffff", "emi", 0.6)                 # hot white core
+            cv.light(cx, sb1, col, 40, 0.6)
+        else:
+            stamp(cv, mk, tx, ty, col, "alb", 0.35)                      # cold glass tubes
+    elif style == "gold":
+        stamp(cv, mk, tx + 1, ty + 1, "#000000")
+        stamp(cv, mk, tx, ty, col)
+        stamp(cv, mk & ~np.roll(mk, 1, 0), tx, ty, "#fff0b0")           # gilt highlight on top edges
+    elif style == "bubbly":
+        stamp(cv, grow(mk), tx, ty, "#0a3a58")
+        stamp(cv, mk, tx, ty, col)
+        for k in range(5):                                           # soap bubbles drifting off the word
+            bx, by = r - 6 - k * 4, sb0 + 2 + (k * 3) % (bh - 3)
+            cv.p(bx, by, C("#80c8f0")); cv.p(bx + 1, by, C("#ffffff"))
+        if on:
+            cv.light(cx, sb1, "#c8ecff", 36, 0.5)
+    elif style == "serif":
+        stamp(cv, mk, tx, ty, col)
+        mk2 = mk & ~np.roll(mk, -1, 1)                               # little serifs: thicken right edges
+        stamp(cv, mk2, tx + 1, ty, col, k=0.8)
+        for x in range(l + 1, r - 1, 4):                             # striped trim
+            cv.r(x, sb1 - 2, x + 2, sb1 - 1, C("#a02020"))
+    else:                                                            # painted
+        stamp(cv, mk, tx + 1, ty + 1, "#000000", k=0.6)
+        stamp(cv, mk, tx, ty, col)
+    # emblems
+    ey = sb0 + 2
+    if kind == "diner":                                              # a steaming coffee cup in neon
+        stamp(cv, np.array([[1, 0, 0, 0, 0, 1, 0], [1, 0, 0, 0, 0, 1, 1], [1, 0, 0, 0, 0, 1, 1], [0, 1, 1, 1, 1, 0, 0]], bool),
+              ex + 1, ey + 3, "#ffffff" if on else "#606060", "emi" if on else "alb", 1.0 if on else 1)
+        for k in range(3):
+            cv.p(ex + 2 + k * 2, ey + 1 - (k % 2), C("#f0e8e0") * (0.9 if on else 0.3), layer="emi" if on else "alb")
+        for x in range(l + 1, r - 1, 3):                             # marquee bulbs along the edge
+            cv.p(x, sb0 + 1, C("#ffe080") * (1.5 if on else 0.3), layer="emi" if on else "alb")
+            cv.p(x, sb1 - 2, C("#ffe080") * (1.5 if on else 0.3), layer="emi" if on else "alb")
+    elif kind == "pawn":                                             # the three gold balls, hanging below
+        for k, (bx, by) in enumerate(((cx - 6, sb1 + 5), (cx + 6, sb1 + 5), (cx, sb1 + 11))):
+            cv.r(cx, sb1, cx + 1, sb1 + 3, (40, 36, 30))
+            for yy in range(-2, 3):
+                for xx in range(-2, 3):
+                    if xx * xx + yy * yy <= 5:
+                        cv.p(bx + xx, by + yy, C("#c8a040") * (1.3 if (xx < 0 and yy < 0) else 0.9))
+        cv.r(cx - 7, sb1 + 2, cx + 8, sb1 + 3, (60, 50, 30))
+    elif kind == "laundromat":
+        for yy in range(-3, 4):                                      # a round washer door as the logo
+            for xx in range(-3, 4):
+                d = xx * xx + yy * yy
+                if d <= 12:
+                    cv.p(ex + 5 + xx, ey + 4 + yy, C("#1890d0") if d > 6 else C("#80c8f0"))
+    elif kind == "bar":                                              # pink martini glass
+        glass = np.array([[1, 1, 1, 1, 1, 1, 1], [0, 1, 0, 0, 0, 1, 0], [0, 0, 1, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0, 0],
+                          [0, 0, 0, 1, 0, 0, 0], [0, 0, 1, 1, 1, 0, 0]], bool)
+        stamp(cv, glass, ex + 2, ey + 1, "#ff40a0", "emi" if on else "alb", 1.4 if on else 0.4)
+        if on:
+            cv.p(ex + 6, ey + 2, C("#60ff60") * 1.4, layer="emi")
+    elif kind == "noodle":                                           # bowl and chopsticks, paper lanterns
+        cv.r(ex + 1, ey + 5, ex + 10, ey + 7, C("#fff0d8"))
+        cv.r(ex + 2, ey + 7, ex + 9, ey + 8, C("#fff0d8") * 0.8)
+        for k in range(4):
+            cv.p(ex + 4 + k, ey + 4 - k, C("#c89040"))
+        for lx in (l + 3, r - 7):
+            cv.r(lx + 1, sb1, lx + 2, sb1 + 3, (30, 20, 20))
+            cv.r(lx - 1, sb1 + 3, lx + 4, sb1 + 10, C("#ff4020") * 0.9, layer="alb")
+            if on:
+                E(cv, lx, sb1 + 4, lx + 3, sb1 + 9, "#ff6030", 1.0)
+                cv.light(lx + 1, sb1 + 7, "#ff6030", 14, 0.5)
+    elif kind == "deli":                                             # a fat sandwich
+        cv.r(ex + 1, ey + 3, ex + 10, ey + 4, C("#d8a860"))
+        cv.r(ex + 1, ey + 4, ex + 10, ey + 5, C("#60a040"))
+        cv.r(ex + 1, ey + 5, ex + 10, ey + 6, C("#c04040"))
+        cv.r(ex + 1, ey + 6, ex + 10, ey + 7, C("#d8a860"))
+    elif kind == "barber":                                           # red and blue stripes on the ends
+        for x in (l + 1, r - 4):
+            for yy in range(sb0 + 1, sb1 - 1):
+                cv.r(x, yy, x + 3, yy + 1, C("#c02020") if (yy + x) % 4 < 2 else C("#2040a0"))
+    elif kind == "records":                                          # a vinyl disc
+        for yy in range(-4, 5):
+            for xx in range(-4, 5):
+                d = xx * xx + yy * yy
+                if d <= 18:
+                    cv.p(ex + 5 + xx, ey + 4 + yy, C("#101010") if d > 2 else C("#ff60d0"))
+                    if d in (9, 10) and xx < 0:
+                        cv.p(ex + 5 + xx, ey + 4 + yy, C("#606060"))
+
+
 def storefront(cv, cfg, P, x0, x1, gf_top, base, kind, stairs=False):
     rng = cv.rng
     base = C(base)
@@ -789,23 +969,8 @@ def storefront(cv, cfg, P, x0, x1, gf_top, base, kind, stairs=False):
     light, word = SHOP[kind]
     sc = C(light)
     closed = kind in CLOSED_AT_NIGHT
-    # sign board with the shop's name in neon (or painted, for the shut shop)
     sb0, sb1 = gf_top + 2, gf_top + 14
-    cv.r(inner_l, sb0, inner_r, sb1, base * 0.45)
-    cv.r(inner_l, sb0, inner_r, sb0 + 1, base * 1.2)
-    neon = C(cfg.get("board_neon") or "#ffe02a")
-    tw = len(word) * 4 * 2 - 2
-    tx = (inner_l + inner_r) // 2 - tw // 2
-    if kind == "shuttered" or closed:                            # sign switched off: just the painted letters
-        for i, ch in enumerate(word):
-            g = FONT.get(ch, [])
-            for r, row in enumerate(g):
-                for c, v in enumerate(row):
-                    if v == "1" and rng.random() < 0.96:
-                        cv.r(tx + i * 8 + c * 2, sb0 + 2 + r * 2, tx + i * 8 + c * 2 + 2, sb0 + 4 + r * 2, C("#c8b890") * 0.6)
-    else:
-        text(cv, tx, sb0 + 2, word, neon, 2)
-        cv.light((inner_l + inner_r) / 2, sb1, neon, 40, 0.6)
+    shop_sign(cv, rng, kind, word, inner_l, inner_r, sb0, sb1, lit=not closed)
     gy0, gy1 = sb1 + 4, m.WALK_TOP - 6
     lit = True
     for a, b in [(inner_l, door_x - 3), (door_x + door_w + 3, inner_r)]:
@@ -1020,15 +1185,6 @@ def alley(cv, P, x0, x1, top_l, top_r):
     for hm in (m.WALK_TOP - 120, m.WALK_TOP - 128):
         line(cv, *wall_pt(1, 1.0, hm), *wall_pt(1, S, hm), (60, 62, 70))
     # dumpster and bags near the mouth, a cat on the lid
-    dx0 = x0 + 14
-    cv.r(dx0, m.WALK_TOP - 30, dx0 + 34, m.WALK_TOP - 4, (50, 96, 66))
-    cv.r(dx0 - 1, m.WALK_TOP - 33, dx0 + 35, m.WALK_TOP - 29, (40, 74, 52))
-    cv.r(dx0 + 2, m.WALK_TOP - 27, dx0 + 32, m.WALK_TOP - 26, (70, 120, 86))
-    for k in (dx0 + 2, dx0 + 30):
-        cv.r(k, m.WALK_TOP - 4, k + 3, m.WALK_TOP - 1, (20, 20, 20))
-    cv.r(dx0 + 20, m.WALK_TOP - 38, dx0 + 26, m.WALK_TOP - 33, INK)
-    cv.r(dx0 + 24, m.WALK_TOP - 41, dx0 + 27, m.WALK_TOP - 37, INK)
-    cv.p(dx0 + 25, m.WALK_TOP - 39, (200, 230, 80), layer="emi")
     # clotheslines and wires across the gap
     for k_, hm in enumerate((m.WALK_TOP - 200, m.WALK_TOP - 270)):
         s_ = 0.7 - 0.15 * k_
@@ -1080,7 +1236,7 @@ def alley(cv, P, x0, x1, top_l, top_r):
                 y = int(round(vy + (hm - vy) * s))
                 col = fill if fillm[v, u] else edge
                 cv.p(x, y, C(col) * (0.55 + 0.45 * s), 0.85)
-    spray(0, "NOIR", 2, m.WALK_TOP - 6, 4, "#e83a8a", "#101018")
+    spray(0, "NOIR", 6, m.WALK_TOP - 70, 6, "#e83a8a", "#101018")   # high and big, clear of the dumpster
     spray(1, "KING", 4, m.WALK_TOP - 14, 3, "#f0c030", "#2a1a40")
     spray(1, "SOUL", 72, m.WALK_TOP - 8, 2, "#d0d0e0", "#c02040")
 
@@ -1094,12 +1250,30 @@ def alley(cv, P, x0, x1, top_l, top_r):
         cv.r(x_, y_ - h_, x_ + w_, y_ - h_ + max(1, h_ * 0.12), C(lid or col) * 1.2)   # lit top edge
         cv.r(x_ + w_ - max(1, w_ * 0.15), y_ - h_, x_ + w_, y_, C(col) * 0.55)         # shaded side
         return x_, y_, w_, h_
-    box(x1 - 40, 0.42, 34, 26, "#284a78", "#3a5e90")               # a blue dumpster at the far end
+    box(x1 - 60, 0.42, 52, 40, "#284a78", "#3a5e90")               # a blue dumpster at the far end
     x_, y_ = at(x0 + 6, 0.55)                                   # an old fridge dumped against the left wall
     cv.r(x_, y_ - 40 * 0.55, x_ + 9, y_, (150, 140, 120))
     cv.r(x_ + 1, y_ - 40 * 0.55 + 7, x_ + 8, y_ - 40 * 0.55 + 8, (96, 90, 78))
     cv.r(x_ + 7, y_ - 40 * 0.55 + 2, x_ + 8, y_ - 40 * 0.55 + 6, (80, 76, 66))
     cv.r(x_ + 7, y_ - 40 * 0.55 + 10, x_ + 8, y_ - 40 * 0.55 + 16, (80, 76, 66))
+    # the dumpster stands at the mouth, in front of everything else in the alley
+    dx0 = x0 + 8                                                # a big green dumpster, lid half open
+    G = (50, 96, 66)
+    cv.r(dx0, m.WALK_TOP - 46, dx0 + 56, m.WALK_TOP - 6, G)
+    for k in range(dx0 + 6, dx0 + 54, 10):                     # pressed ribs
+        cv.r(k, m.WALK_TOP - 44, k + 2, m.WALK_TOP - 8, (40, 78, 54))
+    cv.r(dx0, m.WALK_TOP - 46, dx0 + 3, m.WALK_TOP - 6, (74, 128, 92))
+    cv.r(dx0 - 2, m.WALK_TOP - 51, dx0 + 58, m.WALK_TOP - 46, (40, 74, 52))      # lid
+    cv.r(dx0 + 30, m.WALK_TOP - 60, dx0 + 58, m.WALK_TOP - 51, (34, 64, 46))     # the open half, propped up
+    cv.r(dx0 + 4, m.WALK_TOP - 30, dx0 + 22, m.WALK_TOP - 22, (220, 210, 190))  # a faded hauler's plate
+    cv.r(dx0 + 6, m.WALK_TOP - 28, dx0 + 20, m.WALK_TOP - 27, (60, 60, 60))
+    cv.r(dx0 + 32, m.WALK_TOP - 54, dx0 + 42, m.WALK_TOP - 50, (18, 18, 24))     # a bag poking out
+    for k in (dx0 + 3, dx0 + 49):
+        cv.r(k, m.WALK_TOP - 6, k + 5, m.WALK_TOP - 1, (20, 20, 20))           # castors
+    cv.r(dx0 + 12, m.WALK_TOP - 57, dx0 + 20, m.WALK_TOP - 51, INK)             # the cat on the lid
+    cv.r(dx0 + 17, m.WALK_TOP - 61, dx0 + 21, m.WALK_TOP - 56, INK)
+    cv.r(dx0 + 11, m.WALK_TOP - 53, dx0 + 12, m.WALK_TOP - 49, INK)
+    cv.p(dx0 + 19, m.WALK_TOP - 59, (200, 230, 80), layer="emi")
     return dict(x0=int(x0), x1=int(x1), far_x0=int(fx0), far_x1=int(fx1), far_y=int(fy))
 
 
@@ -1124,6 +1298,55 @@ def manhole(cv, mx, my, road):
         cv.r(mx + x, my - 1, mx + x + 2, my + 1, (70, 34, 20), layer="emi")
     cv.r(mx - 12, my - 6, mx + 12, my - 5, (92, 92, 104))          # far edge catches a little light
     cv.light(mx, my - 4, "#ff9060", 14, 0.2)
+
+
+# ------------------------------------------------------------------ kerb props, at true size
+def hydrant(cv, x):
+    """A cast-iron fire hydrant, about 0.75 m tall (32 px next to the 80 px detective)."""
+    red = C("#8a1a14")
+    y = m.CURB_TOP - 4
+    def band(y0, y1, half, k=1.0):
+        for yy in range(y0, y1):
+            for xx in range(-half, half + 1):
+                lit = 1.0 + 0.45 * (xx < -half + 2) - 0.35 * (xx > half - 2)
+                cv.p(x + xx, yy, red * k * lit)
+    band(y - 3, y, 8, 0.55)                                      # flange bolted to the pavement
+    for bx in (-6, -2, 2, 6):
+        cv.p(x + bx, y - 2, red * 0.3)
+    band(y - 24, y - 3, 5)                                       # barrel
+    band(y - 26, y - 24, 7, 0.8)                                 # top flange
+    band(y - 31, y - 26, 4, 0.95)                                # bonnet
+    band(y - 33, y - 31, 2, 0.7)                                 # operating nut
+    for sx in (-1, 1):                                           # side outlets with caps and chains
+        x0 = x + (6 if sx > 0 else -10)
+        cv.r(x0, y - 18, x0 + 5, y - 12, red * (0.9 if sx < 0 else 0.6))
+        cv.r(x0 + (4 if sx > 0 else 0), y - 19, x0 + (5 if sx > 0 else 1), y - 11, red * 0.45)
+        for k in range(5):
+            cv.p(x0 + 2 + sx * (k // 2), y - 11 + k, (60, 56, 52))
+    cv.r(x - 3, y - 16, x + 4, y - 11, red * 0.7)                # front outlet
+    cv.r(x - 2, y - 15, x + 3, y - 12, red * 0.5)
+    cv.occ[y - 33:y, x - 10:x + 11] = True
+
+
+def trash_can(cv, x):
+    """A dented city trash can with a lid, about 1 m tall (40 px)."""
+    mtl = C("#7a7e86")
+    y = m.CURB_TOP - 5
+    for k in range(38):
+        half = 11 - k // 19
+        for xx in range(-half, half + 1):
+            lit = 1.0 + 0.5 * (xx < -half + 3) - 0.4 * (xx > half - 3)
+            rib = 0.7 if k in (6, 7, 20, 21, 33) else 1.0
+            dent = 0.8 if (xx in (3, 4) and 12 < k < 18) else 1.0
+            cv.p(x + xx, y - k, mtl * lit * rib * dent)
+            cv.p(x + xx, y - k, C("#8090b0") * 0.10 * lit, layer="emi")   # wet galvanised sheen, reads even in the dark
+    cv.r(x - 12, y - 41, x + 13, y - 37, mtl * 1.25)             # lid
+    cv.r(x - 11, y - 42, x + 12, y - 41, mtl * 1.5)
+    cv.r(x - 3, y - 45, x + 4, y - 42, mtl * 0.9)                 # handle
+    cv.r(x - 2, y - 44, x + 3, y - 43, mtl * 0.4)
+    cv.r(x + 5, y - 41, x + 14, y - 38, (190, 180, 160))          # a newspaper pushed under the lid
+    cv.r(x - 13, y - 1, x + 14, y + 1, (10, 10, 12), 0.5)         # shadow at the foot
+    cv.occ[y - 45:y, x - 13:x + 15] = True
 
 
 # ------------------------------------------------------------------ bus stop + bus
@@ -1178,7 +1401,7 @@ def bus_stop_front(cv, x):
 
 
 def bus_sprite():
-    """A city bus driving left in the kerb lane, two frames: doors shut, doors open. Returns RGBA, front-door and rear-door centres."""
+    """A city bus driving left in the kerb lane, seen from the road side (its doors face the kerb). Two frames: driving, and kneeling at the stop. Returns RGBA, front-door and rear-door centres."""
     W_, H_ = 240, 84
     out = np.zeros((H_, W_ * 2, 4), np.uint8)
     for f in range(2):
@@ -1209,18 +1432,13 @@ def bus_sprite():
                 hx = wx + 6 + (wx * 7) % 8
                 R(hx, 26, hx + 7, 38, (12, 10, 12))
                 R(hx + 1, 21, hx + 6, 27, (12, 10, 12))
-        for dx0 in (24, 150):                                             # front and rear doors
-            if f == 0:
-                R(dx0, 16, dx0 + 20, 68, (30, 44, 52))
-                R(dx0 + 2, 18, dx0 + 9, 66, (90, 110, 120))
-                R(dx0 + 11, 18, dx0 + 18, 66, (90, 110, 120))
-                R(dx0 + 9, 16, dx0 + 11, 68, (20, 30, 36))
-            else:                                                         # folded open: bright interior + step
-                R(dx0, 16, dx0 + 20, 68, (255, 220, 170))
-                img[16:68, dx0:dx0 + 20] *= np.linspace(0.9, 0.5, 52)[:, None, None]
-                R(dx0, 16, dx0 + 3, 68, (90, 110, 120))
-                R(dx0 + 17, 16, dx0 + 20, 68, (90, 110, 120))
-                R(dx0 + 3, 62, dx0 + 17, 64, (60, 50, 40))
+        # the doors are on the kerb side, away from us: this side is driver's window and panels
+        R(24, 16, 46, 38, (40, 70, 90))                                   # driver's side window
+        img[16:38, 24:46] += np.linspace(24, 0, 22)[:, None, None]
+        R(32, 24, 38, 38, (12, 10, 12))                                   # the driver
+        R(33, 19, 37, 25, (12, 10, 12))
+        for px in range(6, W_ - 6, 40):                                   # panel seams under the windows
+            img[46:68, px] = img[46:68, px] * 0.7
         R(64, 50, 140, 66, "#e8e0d0")                                     # ad on the side
         R(66, 52, 96, 64, "#c02838")
         for i, ch in enumerate("CASEFILE"):
@@ -1244,6 +1462,10 @@ def bus_sprite():
                         a[y, x] = 255
         img[70:72, 2:W_ - 2] = np.where(a[70:72, 2:W_ - 2, None] > 0, img[70:72, 2:W_ - 2], (14, 14, 16))
         a[70:72, 2:W_ - 2] = 255
+        if f == 1:                                                        # kneeling: body drops 2 px onto the axles
+            body, ba = img[0:56].copy(), a[0:56].copy()
+            img[2:58] = np.where(ba[:, :, None] > 0, body, img[2:58]); a[2:58] = np.maximum(ba, a[2:58])
+            img[0:2] = 0; a[0:2] = 0
         out[:, f * W_:(f + 1) * W_, :3] = np.clip(img, 0, 255)
         out[:, f * W_:(f + 1) * W_, 3] = a
     return out, 34, 160
