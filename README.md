@@ -40,3 +40,26 @@ It is a debug key only; a Play Store release will need its own private key.
 Needs JDK 17+ and the Android SDK (platform 35).
 
     ./gradlew assembleDebug
+
+## Cases
+
+Cases are data. Each lives in `app/src/main/assets/cases/<id>.json` and is listed in `cases/index.json`
+(all ten are listed; ones without a `"file"` show as "Coming soon"). The engine in
+`app/src/main/java/com/detec/game/story/` never mentions Spin Cycle.
+
+A case file describes:
+
+- **characters**, **clues**, and **locations** (`street`, `office`, or any room under `assets/rooms/`).
+  A location has `hotspots` (things to tap, in room pixels) and `npcs` (who stands where).
+- **interviews**: a person and their questions, each unlocked by flags (`"requires": ["matchbook"]`).
+- **stakeouts**, **objectives** (the first one not yet done is shown to the player), **finale**
+  (the closing choice) and **endings** (Justice / Compromise / Failure) with `carry` flags that later cases can read as `world:<flag>`.
+- **doors**: which street door opens which room.
+
+Everything the player learns is a flag; clues are flags too. A condition list like `["no_forced_locks", "!ended"]`
+means "set" and "not set". Scripts are lists of actions: `say`, `clue`, `set`, `talk`, `stakeout`, `go`,
+`choice`, `if`, `ending`, `casefile`, `close_case`, `banner`, `carry`.
+
+To add a case: write `<id>.json`, point its `index.json` entry at it with `"file"`, and (if it needs new places)
+add rooms. `./gradlew testDebugUnitTest --tests '*StoryTest'` validates every case file (unknown clues, rooms, people)
+and plays Spin Cycle start to finish. Placeholder room and people art comes from `tools/assets/make_story_assets.py`.

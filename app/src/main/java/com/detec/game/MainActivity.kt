@@ -11,6 +11,9 @@ import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import com.detec.game.debug.DebugMenu
 import com.detec.game.debug.DebugVars
+import com.detec.game.story.CaseManager
+import com.detec.game.story.StoryDebug
+import com.detec.game.story.StoryUi
 import com.detec.game.suggestions.SuggestionsDialog
 
 class MainActivity : Activity() {
@@ -19,7 +22,8 @@ class MainActivity : Activity() {
         DebugVars.init(this)
 
         val root = FrameLayout(this)
-        root.addView(GameView(this))
+        val game = GameView(this)
+        root.addView(game)
 
         val tools = hbox().apply { gravity = Gravity.END }
         fun toolButton(label: String, color: Int, onClick: () -> Unit) =
@@ -29,13 +33,17 @@ class MainActivity : Activity() {
                 background.alpha = 255
                 setShadowLayer(dp(6).toFloat(), 0f, 0f, color)
             }
+        var story: StoryUi? = null
+        tools.addView(toolButton("📁 Case", com.detec.game.ui.Noir.AMBER) { story?.takeIf { !game.uiBusy }?.openCaseFile() }, wrapW.apply { marginEnd = dp(8) })
         tools.addView(toolButton("💡 Suggestions", com.detec.game.ui.Noir.PINK) { SuggestionsDialog.show(this) }, wrapW.apply { marginEnd = dp(8) })
         tools.addView(toolButton("🐞 Debug", com.detec.game.ui.Noir.CYAN) { DebugMenu.show(this) }, wrapW)
         root.addView(tools, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END
         ).apply { setMargins(dp(12), dp(12), dp(12), dp(20)) })
 
+        story = StoryUi(this, root, game, CaseManager(this)).also { StoryDebug.ui = it }
         setContentView(root)
+        story?.begin()
         hideSystemBars(root)
         DebugMenu.autoCheck(this)
     }

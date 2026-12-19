@@ -1,0 +1,14 @@
+{
+  "sprite_w": 32,
+  "sprite_h": 80,
+  "idle_frames": 2,
+  "walk_frames": 6,
+  "rows": [
+    "tam",
+    "danny",
+    "rosa",
+    "kwok",
+    "brennan",
+    "kwok_suit"
+  ]
+}

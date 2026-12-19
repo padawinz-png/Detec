@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.detec.game.BuildConfig
+import com.detec.game.story.StoryDebug
 import com.detec.game.ui.Noir
 import com.detec.game.ui.Noir.dpi
 import com.detec.game.ui.NoirWindow
@@ -53,6 +54,18 @@ object DebugMenu {
                 win.close()
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         })
+
+        // ---------- the case ----------
+        StoryDebug.ui?.let { ui ->
+            body.addView(Noir.section(a, "Case"))
+            body.addView(Noir.card(a).apply {
+                val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = a.dpi(8) } }
+                addView(Noir.button(a, "Restart this case", Noir.PINK) { win.close(); ui.debugRestart() }, lp())
+                addView(Noir.button(a, "Give every clue except the final photo", Noir.CYAN) { win.close(); ui.debugGrant(false) }, lp())
+                addView(Noir.button(a, "Give every clue and open the final call", Noir.CYAN) { win.close(); ui.debugGrant(true) }, lp())
+                addView(Noir.button(a, "Wipe all case progress", Noir.MUTED) { win.close(); ui.debugWipe() }, lp())
+            })
+        }
 
         // ---------- updates ----------
         body.addView(Noir.section(a, "Updates"))

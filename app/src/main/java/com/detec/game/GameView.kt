@@ -14,10 +14,15 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.detec.game.debug.DebugVars
+import com.detec.game.story.CaseEngine
+import com.detec.game.story.Hotspot
+import com.detec.game.story.StakeoutDef
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.max
@@ -117,19 +122,43 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private var toast: String? = null
     private var toastUntil = 0f
 
-    // ---------- the office (behind the first door) ----------
-    private val officeBmp = load("office.png")
-    private val office = JSONObject(context.assets.open("office.json").bufferedReader().readText())
-    private val officeW = office.getInt("width")
-    private val officeFeet = office.getInt("feet_y")
-    private val officeMin = office.getInt("walk_min").toFloat()
-    private val officeMax = office.getInt("walk_max").toFloat()
+    // ---------- rooms behind the doors (the office, and whatever the case needs) ----------
+    /** A side-on room: one wide strip, a walk line, and the door he came in by. Built from assets/rooms/<id>.json. */
+    private class Room(val id: String, val bmp: Bitmap, val meta: JSONObject) {
+        val w = meta.getInt("width")
+        val feet = meta.getInt("feet_y")
+        val min = meta.getInt("walk_min").toFloat()
+        val max = meta.getInt("walk_max").toFloat()
+        val door = meta.getJSONObject("door").let { Rect(it.getInt("x"), it.getInt("y"), it.getInt("x") + it.getInt("w"), it.getInt("y") + it.getInt("h")) }
+        val doorFloor = meta.getInt("door_floor_y")
+        val hall = meta.getJSONArray("hall_light").let { Color.rgb(it.getInt(0), it.getInt(1), it.getInt(2)) }
+        val exitTo: String? = meta.optString("exit_to").ifEmpty { null }
+        val rain = meta.optBoolean("rain", false)
+        val name = meta.optString("name", id)
+        val links: Map<String, Int> = meta.optJSONObject("links")?.let { l -> l.keys().asSequence().associateWith { l.getInt(it) } } ?: emptyMap()
+    }
+    private val rooms = HashMap<String, Room>()
+    private fun roomOrNull(id: String): Room? = rooms[id] ?: try {
+        val dir = if (id == "office") "" else "rooms/"
+        val meta = JSONObject(context.assets.open("$dir$id.json").bufferedReader().readText())
+        Room(id, load("$dir$id.png"), meta).also { rooms[id] = it }
+    } catch (e: java.io.IOException) { null }
+    private var room: Room = roomOrNull("office")!!
+    private val officeW get() = room.w
+    private val officeFeet get() = room.feet
+    private val officeMin get() = room.min
+    private val officeMax get() = room.max
     private val officeScale get() = DebugVars.officeSize.value     // ~1.9 m with his hat, next to a 2 m door
-    private val officeDoor = office.getJSONObject("door").let { Rect(it.getInt("x"), it.getInt("y"), it.getInt("x") + it.getInt("w"), it.getInt("y") + it.getInt("h")) }
-    private val officeDoorFloor = office.getInt("door_floor_y")
-    private val hallLight = office.getJSONArray("hall_light").let { Color.rgb(it.getInt(0), it.getInt(1), it.getInt(2)) }
+    private val officeDoor get() = room.door
+    private val officeDoorFloor get() = room.doorFloor
+    private val hallLight get() = room.hall
+    private val npcBmp = load("npcs.png")
+    private val npcMeta = JSONObject(context.assets.open("npcs.json").bufferedReader().readText())
+    private val npcW = npcMeta.getInt("sprite_w")
+    private val npcH = npcMeta.getInt("sprite_h")
     private val OFFICE_DOOR = scene.optInt("office_door", 0)    // the stairwell door of the first building
     private var offX = 0f
+    private val main = Handler(Looper.getMainLooper())
     private var offTarget = 0f
     private val ARRIVE_TIME = 1.5f
     private val LEAVE_TIME = 1.5f
@@ -169,11 +198,26 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     /** Going in and out of doors. */
     private enum class DoorState {
         NONE, WALKING, OPENING, ENTERING, CLOSING, INSIDE, OPENING_OUT, EXITING, CLOSING_OUT,
-        OFFICE_ARRIVE, OFFICE, OFFICE_WALK, OFFICE_LEAVE,
+        OFFICE_ARRIVE, OFFICE, OFFICE_WALK, OFFICE_LEAVE, ROOM_SWITCH, STAKEOUT,
     }
     private val inOffice get() = doorState == DoorState.OFFICE_ARRIVE || doorState == DoorState.OFFICE ||
-        doorState == DoorState.OFFICE_WALK || doorState == DoorState.OFFICE_LEAVE
+        doorState == DoorState.OFFICE_WALK || doorState == DoorState.OFFICE_LEAVE || doorState == DoorState.ROOM_SWITCH
     private var doorState = DoorState.NONE
+
+    // ---------- the story (set by the activity) ----------
+    @Volatile var story: CaseEngine? = null
+    /** True while a dialogue or window is open: the street waits and ignores touches. */
+    @Volatile var uiBusy = false
+    var onHotspot: ((Hotspot) -> Unit)? = null
+    var onLocation: ((String) -> Unit)? = null
+    private var pendingHs: Hotspot? = null
+    /** "street", or the id of the room he is in. */
+    val location: String get() = if (inOffice) room.id else "street"
+    private var switchTo: String? = null
+    private var switchFrom = ""
+    private var switchSwapped = false
+    private var switchDone: (() -> Unit)? = null
+    private val SWITCH_TIME = 0.9f
     private var doorT = 0f
     private var activeDoor = -1
     private val OPEN_TIME = 0.45f
@@ -258,7 +302,18 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         return -1
     }
 
+    private fun hotspotAt(wx: Float, wy: Float): Hotspot? =
+        story?.hotspots(location)?.firstOrNull { wx >= it.x - 4 && wx <= it.x + it.w + 4 && wy >= it.y - 4 && wy <= it.y + it.h + 4 }
+
+    private fun fireHotspot() {
+        val h = pendingHs ?: return
+        pendingHs = null
+        uiBusy = true
+        main.post { onHotspot?.invoke(h) ?: run { uiBusy = false } }
+    }
+
     private fun handleInput() {
+        if (uiBusy) { pendingTap = null; return }
         val tap = pendingTap
         if (tap != null) {
             pendingTap = null
@@ -269,8 +324,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                     if (abs(wx - stopSignX) < 14 && wy > stopSignY - 30 && wy < curbTop) {
                         toast = "Bus stop. Fast travel is coming."; toastUntil = time + 2.5f
                     }
-                    val d = doorAt(wx, wy)
-                    if (d >= 0) {
+                    pendingHs = null
+                    val hs = hotspotAt(wx, wy)
+                    val d = if (hs == null) doorAt(wx, wy) else -1
+                    if (hs != null) {
+                        doorState = DoorState.NONE
+                        targetX = hs.walkX.toFloat().coerceIn(12f, worldW - 12f)
+                        pendingHs = hs
+                    } else if (d >= 0) {
                         activeDoor = d
                         targetX = doors[d].rect.exactCenterX()
                         doorState = DoorState.WALKING
@@ -282,7 +343,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 DoorState.INSIDE -> { doorState = DoorState.OPENING_OUT; doorT = 0f }
                 DoorState.OFFICE, DoorState.OFFICE_WALK -> {
                     val r = officeDoor
-                    if (wx >= r.left - 10 && wx <= r.right + 10 && wy >= r.top - 8 && wy <= officeFeet + 24) {
+                    pendingHs = null
+                    val hs = hotspotAt(wx, wy)
+                    if (hs != null) {
+                        doorState = DoorState.OFFICE
+                        offTarget = hs.walkX.toFloat().coerceIn(officeMin, officeMax)
+                        pendingHs = hs
+                    } else if (wx >= r.left - 10 && wx <= r.right + 10 && wy >= r.top - 8 && wy <= officeFeet + 24) {
                         offTarget = r.exactCenterX().coerceIn(officeMin, officeMax)
                         doorState = DoorState.OFFICE_WALK
                     } else {
@@ -296,6 +363,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         val dx = dragX
         // Steering with a held finger: a dead zone around him (wider while he stands still) so a finger
         // resting near him, or the camera drifting under it, can't make him twitch left-right.
+        if (!dx.isNaN()) pendingHs = null
         if (!dx.isNaN() && doorState == DoorState.NONE) {
             val fx = (camX + dx / screenScale).coerceIn(12f, worldW - 12f)
             targetX = if (abs(fx - detX) > (if (moving) 4f else 14f)) fx else detX
@@ -315,9 +383,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             val want = (offX - viewW / 2f).coerceIn(0f, max(0f, (officeW - viewW).toFloat()))
             camX += (want - camX) * min(1f, dt * 4f)
             updateMotes(dt)
+            if (room.rain) updateWeather(dt)
             return
         }
-        val want = (detX - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat()))
+        val want = if (doorState == DoorState.STAKEOUT) (doors[1].rect.exactCenterX() - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat()))
+                   else (detX - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat()))
         camX += (want - camX) * min(1f, dt * 4f)
         streetFade = max(0f, streetFade - dt / 0.35f)
         updateTraffic(dt)
@@ -340,7 +410,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 } else if (doorState == DoorState.WALKING) {
                     detX = targetX
                     doorState = DoorState.OPENING; doorT = 0f
-                }
+                } else if (pendingHs != null) fireHotspot()
                 detX = detX.coerceIn(12f, worldW - 12f)
             }
             DoorState.INSIDE -> Unit
@@ -354,9 +424,28 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                     if (abs(dx) > 3f) facingRight = dx > 0
                 } else if (doorState == DoorState.OFFICE_WALK) {
                     offX = offTarget
-                    doorState = DoorState.OFFICE_LEAVE; doorT = 0f
+                    val back = room.exitTo
+                    if (back != null) startSwitch(back, null) else { doorState = DoorState.OFFICE_LEAVE; doorT = 0f }
+                } else if (pendingHs != null) fireHotspot()
+            }
+            DoorState.ROOM_SWITCH -> {
+                moving = false
+                doorT += dt
+                if (!switchSwapped && doorT >= SWITCH_TIME / 2) {
+                    switchSwapped = true
+                    val to = roomOrNull(switchTo!!)!!
+                    val x = to.links[switchFrom]?.toFloat() ?: to.door.exactCenterX()
+                    room = to
+                    offX = x; offTarget = x
+                    camX = (offX - viewW / 2f).coerceIn(0f, max(0f, (officeW - viewW).toFloat()))
+                    onLocation?.let { cb -> main.post { cb(to.id) } }
+                }
+                if (doorT >= SWITCH_TIME) {
+                    doorState = DoorState.OFFICE; doorT = 0f
+                    switchDone?.let { cb -> main.post(cb) }; switchDone = null
                 }
             }
+            DoorState.STAKEOUT -> { moving = false; updateStakeout(dt) }
             DoorState.OFFICE_ARRIVE, DoorState.OFFICE_LEAVE -> {
                 moving = false
                 doorT += dt
@@ -365,6 +454,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 } else if (doorState == DoorState.OFFICE_LEAVE && doorT >= LEAVE_TIME) {
                     // back on the street, stepping out of the first door
                     doorState = DoorState.OPENING_OUT; doorT = 0f
+                    onLocation?.let { cb -> main.post { cb("street") } }
                     streetFade = 1f
                     camX = (detX - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat()))
                 }
@@ -378,7 +468,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                     doorState = when (doorState) {
                         DoorState.OPENING -> DoorState.ENTERING
                         DoorState.ENTERING -> DoorState.CLOSING
-                        DoorState.CLOSING -> if (activeDoor == OFFICE_DOOR) enterOffice() else DoorState.INSIDE
+                        DoorState.CLOSING -> roomIdForDoor(activeDoor)?.let { enterRoom(it) } ?: DoorState.INSIDE
                         DoorState.OPENING_OUT -> DoorState.EXITING
                         DoorState.EXITING -> DoorState.CLOSING_OUT
                         else -> { activeDoor = -1; DoorState.NONE }
@@ -388,7 +478,23 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         }
     }
 
-    private fun enterOffice(): DoorState {
+    private fun roomIdForDoor(door: Int): String? =
+        if (door == OFFICE_DOOR) "office" else story?.roomForDoor(door)?.takeIf { roomOrNull(it) != null }
+
+    private fun startSwitch(to: String, done: (() -> Unit)?) {
+        switchFrom = room.id; switchTo = to; switchSwapped = false; switchDone = done
+        doorState = DoorState.ROOM_SWITCH; doorT = 0f
+    }
+
+    /** Walks him through to another room (a fade out and in). [done] runs on the main thread when it's over. */
+    fun goRoom(id: String, done: () -> Unit) {
+        if (room.id == id || roomOrNull(id) == null) { main.post(done); return }
+        startSwitch(id, done)
+    }
+
+    private fun enterRoom(id: String): DoorState {
+        room = roomOrNull(id)!!
+        onLocation?.let { cb -> main.post { cb(id) } }
         offX = officeDoor.exactCenterX()
         offTarget = offX
         camX = (offX - viewW / 2f).coerceIn(0f, max(0f, (officeW - viewW).toFloat()))
@@ -573,6 +679,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         c.drawColor(Color.rgb(10, 6, 20))
         if (inOffice) {
             renderOffice(c, cx, oy)
+            if (room.rain) drawRain(c, b)
             if (DebugVars.vignette.value) c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), vignettePaint)
             dst.set(0, 0, screen.width, screen.height)
             screen.drawBitmap(b, null, dst, pixelPaint)
@@ -611,17 +718,19 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         drawButts(c, cx, oy)
         // people, back to front by where their feet are
         val detFeet = detectiveFeet()
-        var detDrawn = false
+        var detDrawn = doorState == DoorState.STAKEOUT
         val sorted = peds.sortedBy { it.feet }
         for (p in sorted) {
             if (!detDrawn && p.feet > detFeet) { drawDetective(c, cx, oy); detDrawn = true }
             drawPed(c, p, cx, oy)
         }
         if (!detDrawn) drawDetective(c, cx, oy)
+        if (doorState == DoorState.STAKEOUT) drawStakeFigure(c, cx, oy)
 
         drawSmokeFx(c, cx, oy)
         // lamp posts and kerb props stand in front of everyone on the sidewalk
         c.drawBitmap(front, -cx.toFloat(), oy, pixelPaint)
+        drawMarkers(c, cx, oy, "street")
 
         for (car in cars) if (car.lane == 1) drawCar(c, car, cx, oy)   // kerb lane, then the bus in it,
         bus?.let { drawBus(c, it, cx, oy) }                             // then the outer lane in front
@@ -631,6 +740,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         if (DebugVars.vignette.value) c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), vignettePaint)
         if (streetFade > 0f) {
             solid.color = Color.argb((255 * streetFade).toInt(), 0, 0, 0)
+            c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), solid)
+        }
+        if (doorState == DoorState.STAKEOUT) drawStakeFrame(c)
+        if (flashT > 0f) {
+            solid.color = Color.argb((255 * min(1f, flashT)).toInt(), 255, 255, 255)
             c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), solid)
         }
 
@@ -669,7 +783,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private val officeTint = LightingColorFilter(Color.rgb(222, 200, 228), Color.rgb(10, 0, 12))
 
     private fun renderOffice(c: Canvas, cx: Int, oy: Float) {
-        c.drawBitmap(officeBmp, -cx.toFloat(), oy, pixelPaint)
+        c.drawBitmap(room.bmp, -cx.toFloat(), oy, pixelPaint)
         val arriving = doorState == DoorState.OFFICE_ARRIVE
         val leaving = doorState == DoorState.OFFICE_LEAVE
         val t = if (arriving) doorT / ARRIVE_TIME else if (leaving) doorT / LEAVE_TIME else 0f
@@ -695,7 +809,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             src.set(r.left, r.top, r.right, r.bottom)
             dst.set(left.toInt(), (r.top + oy).toInt(), left.toInt() + w, (r.bottom + oy).toInt())
             spritePaint.colorFilter = LightingColorFilter(0x909090, 0)
-            c.drawBitmap(officeBmp, src, dst, spritePaint)
+            c.drawBitmap(room.bmp, src, dst, spritePaint)
             spritePaint.colorFilter = null
         } else if (doorState == DoorState.OFFICE && abs(r.exactCenterX() - offX) < 120f) {
             val a = (60 + 50 * sin(time * 4f)).toInt()
@@ -706,6 +820,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             outline.color = Color.argb(200, 255, 220, 0)
             c.drawRect(left - 10, r.top + oy - 8, left + r.width() + 10, officeFeet + oy + 24, outline)
         }
+
+        drawNpcs(c, cx, oy)
 
         // the detective, twice the street size: the camera's closer in here
         val p = when {
@@ -738,6 +854,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         spritePaint.colorFilter = null
         c.restore()
 
+        drawMarkers(c, cx, oy, room.id)
         for (m in motes) {
             val a = (40 + 30 * sin(time * 1.7f + m.phase)).toInt().coerceIn(0, 255)
             solid.color = Color.argb(a, 255, 170, 220)
@@ -747,6 +864,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
         // fade through black on the way in and out
         val fade = when {
+            doorState == DoorState.ROOM_SWITCH -> 1f - kotlin.math.abs(2f * doorT / SWITCH_TIME - 1f)
             arriving -> 1f - (t / 0.25f).coerceIn(0f, 1f)
             leaving -> ((t - 0.75f) / 0.25f).coerceIn(0f, 1f)
             else -> 0f
@@ -755,6 +873,169 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             solid.color = Color.argb((255 * fade).toInt(), 0, 0, 0)
             c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), solid)
         }
+    }
+
+    // ---------------------------------------------------------------- people and markers in rooms and on the street
+    private fun npcRow(name: String): Int = npcMeta.getJSONArray("rows").let { a -> (0 until a.length()).firstOrNull { a.getString(it) == name } ?: 0 }
+
+    private fun drawNpcs(c: Canvas, cx: Int, oy: Float) {
+        val st = story ?: return
+        val scale = officeScale
+        for (n in st.npcs(room.id)) {
+            val ch = st.def.characters[n.character] ?: continue
+            val frame = (time / 0.9f + n.x * 0.013f).toInt() % 2
+            src.set(frame * npcW, ch.sprite * npcH, (frame + 1) * npcW, (ch.sprite + 1) * npcH)
+            val px = (n.x - cx)
+            if (px < -npcW * scale || px > viewW + npcW * scale) continue
+            val py = (officeFeet + oy).roundToInt()
+            solid.color = Color.argb(120, 0, 0, 0)
+            tmpF.set(px - 8f * scale, py - 2f, px + 8f * scale, py + 5f)
+            c.drawOval(tmpF, solid)
+            val w = (npcW * scale).roundToInt(); val h = (npcH * scale).roundToInt()
+            val top = py - (h - (scale * 2).roundToInt())
+            dst.set(px - w / 2, top, px - w / 2 + w, top + h)
+            c.save()
+            if (n.flip) c.scale(-1f, 1f, px.toFloat(), 0f)
+            spritePaint.colorFilter = officeTint
+            c.drawBitmap(npcBmp, src, dst, spritePaint)
+            spritePaint.colorFilter = null
+            c.restore()
+        }
+    }
+
+    /** Small pulsing diamonds over things you can talk to, inspect or use; cyan to look, amber to talk, pink to use. */
+    private fun drawMarkers(c: Canvas, cx: Int, oy: Float, loc: String) {
+        val st = story ?: return
+        for (h in st.hotspots(loc)) {
+            if (DebugVars.showDoors.value) {
+                outline.color = Color.argb(200, 255, 220, 0)
+                c.drawRect((h.x - cx).toFloat(), h.y + oy, (h.x + h.w - cx).toFloat(), h.y + h.h + oy, outline)
+            }
+            if (h.kind == "look" || !st.markerVisible(h)) continue
+            val x = (h.x + h.w / 2 - cx)
+            if (x < -10 || x > viewW + 10) continue
+            val y = (h.y + oy - 8f + sin(time * 3f + h.x) * 1.5f).roundToInt()
+            val col = when (h.kind) { "talk" -> Color.rgb(255, 200, 90); "use" -> Color.rgb(255, 42, 160); else -> Color.rgb(42, 224, 255) }
+            val a = (150 + 80 * sin(time * 4f + h.x)).toInt().coerceIn(60, 255)
+            glow.shader = RadialGradient(x.toFloat(), y.toFloat(), 9f, Color.argb(a / 2, Color.red(col), Color.green(col), Color.blue(col)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            c.drawCircle(x.toFloat(), y.toFloat(), 9f, glow); glow.shader = null
+            solid.color = Color.argb(a, Color.red(col), Color.green(col), Color.blue(col))
+            for (i in -3..3) { val k = 3 - abs(i); c.drawRect((x - k).toFloat(), (y + i).toFloat(), (x + k + 1).toFloat(), (y + i + 1).toFloat(), solid) }
+        }
+    }
+
+    // ---------------------------------------------------------------- stakeout from the office window
+    private var stk: StakeoutDef? = null
+    private var stkT = 0f
+    private var stkMisses = 0
+    private var stkEnd = -1f
+    private var flashT = 0f
+    private var stkListener: ((Boolean) -> Unit)? = null
+    @Volatile private var photoReq = false
+    @Volatile private var giveUpReq = false
+    /** What the on-screen stakeout panel shows: the clock, and a note after a missed photo. */
+    @Volatile var stakeoutClock = ""
+    @Volatile var stakeoutNote = ""
+    private var noteUntil = 0f
+    private val STK_CYCLE = 16f
+    private val SWAP_FROM = 9.6f
+    private val SWAP_TO = 12.6f
+    val stakeoutActive: Boolean get() = doorState == DoorState.STAKEOUT
+    /** True while the man is at machine 7 with his arm in the drum: the photo only counts now. */
+    val stakeoutSwapping: Boolean get() = doorState == DoorState.STAKEOUT && (stkT % STK_CYCLE).let { it in SWAP_FROM..SWAP_TO }
+
+    fun startStakeout(def: StakeoutDef, done: (Boolean) -> Unit) {
+        stk = def; stkT = 0f; stkMisses = 0; stkEnd = -1f; flashT = 0f; stkListener = done
+        photoReq = false; giveUpReq = false; stakeoutNote = def.hint; noteUntil = 4f
+        smoke = Smoke.NONE
+        doorState = DoorState.STAKEOUT; doorT = 0f
+    }
+    fun takePhoto() { photoReq = true }
+    fun giveUpStakeout() { giveUpReq = true }
+
+    private fun finishStakeout(photo: Boolean) {
+        val cb = stkListener; stkListener = null
+        doorState = DoorState.OFFICE                                        // back at the window
+        doorT = 0f; flashT = 0f
+        camX = (offX - viewW / 2f).coerceIn(0f, max(0f, (officeW - viewW).toFloat()))
+        main.post { cb?.invoke(photo) }
+    }
+
+    private fun updateStakeout(dt: Float) {
+        val def = stk ?: return
+        stkT += dt
+        flashT = max(0f, flashT - dt * 2.5f)
+        if (noteUntil > 0f && stkT > noteUntil && stkMisses == 0) { stakeoutNote = ""; noteUntil = 0f }
+        val cyc = stkT % STK_CYCLE
+        val mins = def.startMinutes + ((cyc / STK_CYCLE) * (def.endMinutes - def.startMinutes)).toInt()
+        val h24 = (mins / 60) % 24
+        stakeoutClock = "%s %d:%02d %s".format(def.clock, if (h24 % 12 == 0) 12 else h24 % 12, mins % 60, if (h24 >= 12) "PM" else "AM")
+        if (giveUpReq) { giveUpReq = false; finishStakeout(false); return }
+        if (stkEnd >= 0f) { if (stkT >= stkEnd) finishStakeout(true); return }
+        if (photoReq) {
+            photoReq = false
+            if (cyc in SWAP_FROM..SWAP_TO) { flashT = 1f; stkEnd = stkT + 0.8f; stakeoutNote = "Got it." }
+            else {
+                flashT = 0.35f; stkMisses++
+                stakeoutNote = if (stkMisses >= 2) def.hint else "Nothing but rain and an empty window."
+            }
+        }
+    }
+
+    private fun drawStakeFigure(c: Canvas, cx: Int, oy: Float) {
+        val cyc = stkT % STK_CYCLE
+        val row = npcRow("kwok_suit")
+        val doorX = doors[1].rect.exactCenterX()
+        val sideY = walkTop + 28f
+        val winL = 47f; val winR = 135f; val winT = 332f; val winB = 398f
+        fun sprite(frame: Int, x: Float, feet: Float, alpha: Int, scale: Float, flip: Boolean) {
+            src.set(frame * npcW, row * npcH, (frame + 1) * npcW, (row + 1) * npcH)
+            val px = (x - cx).roundToInt(); val py = (feet + oy).roundToInt()
+            val w = (npcW * scale).roundToInt(); val h = (npcH * scale).roundToInt()
+            dst.set(px - w / 2, py - h + 2, px - w / 2 + w, py + 2)
+            spritePaint.alpha = alpha
+            c.save()
+            if (flip) c.scale(-1f, 1f, px.toFloat(), 0f)
+            c.drawBitmap(npcBmp, src, dst, spritePaint)
+            c.restore()
+            spritePaint.alpha = 255
+        }
+        fun walk(x: Float, a: Int) = sprite(2 + ((walkDist + x) / 6f).toInt().mod(6), x, sideY, a, 1f, false)
+        when {
+            cyc < 5f -> Unit
+            cyc < 8f -> { val x = doorX - 120f + 124f * (cyc - 5f) / 3f; walkDist = x; walk(x, 255) }
+            cyc < 8.7f -> { walk(doorX, (255 * (1f - (cyc - 8f) / 0.7f)).toInt()) }
+            cyc in 9f..13.4f -> {
+                // inside, behind the row of machines: only his head and shoulders show above them
+                val x = when {
+                    cyc < 9.6f -> 120f - 24f * (cyc - 9f) / 0.6f
+                    cyc <= SWAP_TO -> 96f
+                    else -> 96f + 24f * (cyc - SWAP_TO) / 0.8f
+                }
+                c.save()
+                c.clipRect(winL - cx, winT + oy, winR - cx, winB + oy)
+                sprite(if (cyc in SWAP_FROM..SWAP_TO) 1 else 0, x, 438f, 235, 0.95f, false)
+                c.restore()
+            }
+            cyc in 13.6f..16f -> { val x = doorX + 120f * (cyc - 13.6f) / 2.4f; walkDist = x; walk(x, if (cyc < 14.2f) (255 * (cyc - 13.6f) / 0.6f).toInt() else 255) }
+        }
+    }
+
+    /** The view through the office blinds: dark slats across the top, dark edges, a thin neon glow. */
+    private fun drawStakeFrame(c: Canvas) {
+        solid.color = Color.argb(70, 4, 2, 20)
+        c.drawRect(0f, 0f, viewW.toFloat(), viewH.toFloat(), solid)
+        val top = viewH * 0.17f
+        solid.color = Color.argb(235, 12, 8, 20)
+        var y = 0f
+        while (y < top) { c.drawRect(0f, y, viewW.toFloat(), y + 4f, solid); y += 8f }
+        c.drawRect(0f, top, viewW.toFloat(), top + 6f, solid)
+        solid.color = Color.argb(255, 8, 4, 14)
+        c.drawRect(0f, 0f, 10f, viewH.toFloat(), solid); c.drawRect(viewW - 10f, 0f, viewW.toFloat(), viewH.toFloat(), solid)
+        c.drawRect(0f, viewH - 70f, viewW.toFloat(), viewH.toFloat(), solid)
+        solid.color = Color.argb(180, 255, 42, 160)
+        c.drawRect(10f, top + 6f, 12f, viewH - 70f, solid); c.drawRect(viewW - 12f, top + 6f, viewW - 10f, viewH - 70f, solid)
+        c.drawRect(10f, viewH - 72f, viewW - 10f, viewH - 70f, solid)
     }
 
     private fun drawDoors(c: Canvas, cx: Int, oy: Float) {
@@ -1085,6 +1366,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         return out
     }
 
+    /** Tap at a spot in the world (street or room pixels), wherever the camera happens to be; for tests. */
+    fun tapWorld(wx: Float, wy: Float) { pendingTap = floatArrayOf((wx - camX) * screenScale, (wy - camYv) * screenScale) }
+
     /** Tap in screen pixels, as if the player touched there. */
     fun tap(x: Float, y: Float) { pendingTap = floatArrayOf(x, y) }
 
@@ -1095,6 +1379,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
 
     val doorStateName: String get() = doorState.name
+    val currentRoomId: String get() = room.id
+    val roomName: String get() = room.name
+
+    /** Screen position of a hotspot's centre in the current place, for tests. */
+    fun hotspotScreenPos(id: String): FloatArray? {
+        val h = story?.hotspots(location)?.firstOrNull { it.id == id } ?: return null
+        return floatArrayOf((h.x + h.w / 2f - camX) * screenScale, (h.y + h.h / 2f - camYv) * screenScale)
+    }
     val officeDoorIndex: Int get() = OFFICE_DOOR
 
     /** Moves the camera and detective to the bus stop and brings the next bus in now, for tests. */
