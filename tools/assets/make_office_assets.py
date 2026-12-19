@@ -34,7 +34,7 @@ def main(out):
     left, _ = px((0.25, 0, s.WALK_Z))
     right, _ = px((s.RW - 0.25, 0, s.WALK_Z))
     meta = dict(width=strip.width, height=strip.height, feet_y=feet, walk_min=left, walk_max=right,
-                door=dict(x=dl, y=dt, w=dr - dl, h=db - dt), door_floor_y=db, sprite_scale=2,
+                door=dict(x=dl, y=dt, w=dr - dl, h=db - dt), door_floor_y=db, sprite_scale=2.75,
                 hall_light=[255, 214, 150])
     with open(os.path.join(out, "office.json"), "w") as f:
         json.dump(meta, f, indent=2)

@@ -50,6 +50,7 @@ object DebugVars {
     // ---- Gameplay ----
     val timeScale = float("time_scale", "Time scale", "Gameplay", 1f, 0.1f, 4f, 0.1f)
     val walkSpeed = float("walk_speed", "Detective walk speed (px/s)", "Gameplay", 40f, 10f, 160f, 5f)
+    val officeSize = float("office_size", "Detective size in the office", "Gameplay", 2.75f, 1.5f, 4f, 0.05f)
 
     // ---- Traffic ----
     val carsPerMin = float("cars_per_min", "Cars per minute", "Traffic", 5f, 0f, 40f, 1f)

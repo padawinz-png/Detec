@@ -11,7 +11,7 @@
     "h": 199
   },
   "door_floor_y": 421,
-  "sprite_scale": 2,
+  "sprite_scale": 2.75,
   "hall_light": [
     255,
     214,

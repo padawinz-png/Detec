@@ -89,7 +89,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private val officeFeet = office.getInt("feet_y")
     private val officeMin = office.getInt("walk_min").toFloat()
     private val officeMax = office.getInt("walk_max").toFloat()
-    private val officeScale = office.getInt("sprite_scale")
+    private val officeScale get() = DebugVars.officeSize.value     // ~1.9 m with his hat, next to a 2 m door
     private val officeDoor = office.getJSONObject("door").let { Rect(it.getInt("x"), it.getInt("y"), it.getInt("x") + it.getInt("w"), it.getInt("y") + it.getInt("h")) }
     private val officeDoorFloor = office.getInt("door_floor_y")
     private val hallLight = office.getJSONArray("hall_light").let { Color.rgb(it.getInt(0), it.getInt(1), it.getInt(2)) }
@@ -592,7 +592,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         val px = (offX - cx).roundToInt()
         val py = (feet + oy).roundToInt()
         solid.color = Color.argb((120 * p).toInt(), 0, 0, 0)
-        tmpF.set(px - 22f * depth, py - 2f, px + 22f * depth, py + 5f)
+        tmpF.set(px - 8f * officeScale * depth, py - 2f, px + 8f * officeScale * depth, py + 5f)
         c.drawOval(tmpF, solid)
         val frame = when {
             arriving -> (doorT / 0.3f).toInt() % 2
@@ -603,7 +603,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         src.set(frame * spriteW, 0, (frame + 1) * spriteW, spriteH)
         val w = (spriteW * officeScale * depth).roundToInt()
         val h = (spriteH * officeScale * depth).roundToInt()
-        val top = py - (h - officeScale * 2)
+        val top = py - (h - (officeScale * 2).roundToInt())
         dst.set(px - w / 2, top, px - w / 2 + w, top + h)
         c.save()
         if (!facingRight && moving) c.scale(-1f, 1f, px.toFloat(), 0f)
