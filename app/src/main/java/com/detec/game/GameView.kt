@@ -559,8 +559,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
 
     private fun headlight(c: Canvas, x: Float, y: Float, dir: Int) {
-        glow.shader = RadialGradient(x + dir * 30f, y, 70f, Color.argb(120, 255, 240, 200), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        if (dir < 0) c.drawOval(x - 110f, y - 14f, x + 4f, y + 20f, glow) else c.drawOval(x - 4f, y - 14f, x + 110f, y + 20f, glow)
+        // beam fades from the lamp outward, flattened onto the wet road
+        c.save()
+        c.scale(1f, 0.3f, x, y + 4f)
+        glow.shader = RadialGradient(x, y + 4f, 105f, intArrayOf(Color.argb(130, 255, 240, 200), Color.argb(40, 255, 240, 200), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        if (dir < 0) c.drawRect(x - 106f, y - 106f, x, y + 110f, glow) else c.drawRect(x, y - 106f, x + 106f, y + 110f, glow)
+        c.restore()
         glow.shader = null
     }
 
