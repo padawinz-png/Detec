@@ -1,0 +1,24 @@
+{
+  "width": 1560,
+  "height": 600,
+  "feet_y": 478,
+  "walk_min": 65,
+  "walk_max": 1495,
+  "door": {
+    "x": 95,
+    "y": 222,
+    "w": 100,
+    "h": 199
+  },
+  "door_floor_y": 421,
+  "sprite_scale": 2.75,
+  "hall_light": [
+    200,
+    214,
+    230
+  ],
+  "name": "Tam's Laundromat",
+  "links": {
+    "back_lane": 1450
+  }
+}

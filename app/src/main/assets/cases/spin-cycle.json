@@ -1,0 +1,273 @@
+{
+ "id": "spin-cycle", "number": 1, "title": "Spin Cycle", "kind": "Theft · tutorial", "length": "About 30 minutes",
+ "hook": "Someone is emptying the coin boxes in the laundromat under your office. Mrs. Tam blames her nephew. The coins are the least of it.",
+ "start": "office",
+
+ "intro": [
+  {"banner": "CASE 1 · SPIN CYCLE"},
+  {"say": "Rain on the glass, rent due on the first. The laundromat under your office has been losing money for a month, and the landlady is the one person in this city you can't afford to ignore."},
+  {"say": "Tap things to look at them. Tap people to talk. Start downstairs with Mrs. Tam and her nephew Danny."}
+ ],
+
+ "characters": {
+  "tam":     {"name": "Mrs. Tam",        "role": "Your landlady, owns the laundromat", "sprite": 0, "color": "#e58bb6"},
+  "danny":   {"name": "Danny Tam",       "role": "Her nephew, works the late shift",  "sprite": 1, "color": "#7fb0e8"},
+  "rosa":    {"name": "Rosa Iglesias",   "role": "Night nurse, regular customer",     "sprite": 2, "color": "#6fd6c9"},
+  "kwok":    {"name": "Mr. Kwok",        "role": "Repairman for the washers",         "sprite": 3, "color": "#8aa8ff"},
+  "brennan": {"name": "Officer Brennan", "role": "Beat cop on Canal Street",          "sprite": 4, "color": "#9aa6d8"},
+  "you":     {"name": "You",             "role": "Private detective",                 "sprite": 0, "color": "#ffe2f4"}
+ },
+
+ "doors": {"1": "laundromat", "2": "golden_lotus"},
+
+ "locations": {
+  "street": {"name": "Canal Street", "hotspots": []},
+
+  "office": {"name": "Your office", "hotspots": [
+   {"id": "office_window", "label": "Window", "kind": "use", "x": 495, "y": 135, "w": 250, "h": 205, "walk": 620,
+    "requires": ["grey_suit_tuesday"], "locked": "Rain on the glass, and Canal Street empty under the neon. Nothing to watch for yet.",
+    "do": [
+     {"say": "Tuesday night. Rosa said the grey suit comes at eleven. The blinds give you a clean line to the laundromat window."},
+     {"stakeout": "tuesday"}
+    ],
+    "again": [
+     {"say": "One more night at the window?"},
+     {"stakeout": "tuesday"}
+    ]},
+   {"id": "corkboard", "label": "Case board", "kind": "use", "x": 300, "y": 180, "w": 140, "h": 90, "walk": 370,
+    "do": [{"casefile": true}], "again": [{"casefile": true}]},
+   {"id": "desk", "label": "Desk", "kind": "look", "x": 535, "y": 340, "w": 170, "h": 130, "walk": 620,
+    "do": [{"say": "Typewriter, a bottle that's half a promise, and last month's rent receipt. You keep the receipt where you can see it."}]},
+   {"id": "fridge", "label": "Fridge", "kind": "look", "x": 1240, "y": 280, "w": 65, "h": 160, "walk": 1200,
+    "do": [{"say": "Cold coffee, mustard and a takeout box from the Golden Lotus. You decide against all three."}]}
+  ]},
+
+  "laundromat": {"name": "Tam's Laundromat", "npcs": [
+   {"char": "danny", "x": 330},
+   {"char": "tam", "x": 1290},
+   {"char": "brennan", "x": 930, "requires": ["met_tam"]},
+   {"char": "kwok", "x": 640, "requires": ["keys", "!kwok_swap"]}
+  ], "hotspots": [
+   {"id": "tam", "label": "Mrs. Tam", "kind": "talk", "x": 1250, "y": 250, "w": 80, "h": 230, "walk": 1190,
+    "do": [{"talk": "tam"}], "again": [{"talk": "tam"}]},
+   {"id": "danny", "label": "Danny", "kind": "talk", "x": 290, "y": 250, "w": 80, "h": 230, "walk": 400,
+    "do": [{"talk": "danny"}], "again": [{"talk": "danny"}]},
+   {"id": "brennan", "label": "Officer Brennan", "kind": "talk", "x": 890, "y": 250, "w": 80, "h": 230, "walk": 840,
+    "requires": ["met_tam"], "do": [{"talk": "brennan"}], "again": [{"talk": "brennan"}]},
+   {"id": "kwok", "label": "Mr. Kwok", "kind": "talk", "x": 600, "y": 250, "w": 80, "h": 230, "walk": 560,
+    "requires": ["keys", "!kwok_swap"], "once": true,
+    "do": [
+     {"say": "Mr. Kwok is on his back under machine 3 with a torch in his teeth."},
+     {"say": "Rain makes the machines sick. I fix. Mrs. Tam pays. Good arrangement.", "who": "kwok"},
+     {"say": "He shakes your hand without getting up. A thin white scar splits his left eyebrow."},
+     {"clue": "kwok_scar"}
+    ],
+    "again": [{"say": "Kwok waves a spanner at you and goes back to work."}]},
+   {"id": "machine7", "label": "Machine 7", "kind": "inspect", "x": 836, "y": 262, "w": 66, "h": 160, "walk": 868,
+    "requires": ["met_tam"], "locked": "Tam's machines, Tam's coins. Better hear what she has to say before you start prying open coin boxes.",
+    "do": [
+     {"say": "Machine 7. The coin box is steel, bolted, and most of what Mrs. Tam says she has lost came out of this one."},
+     {"say": "You crouch and check the lock with a penlight. No scratches. No pry marks. No dents. The lock is clean."},
+     {"say": "This wasn't forced. Whoever emptied it had a key."},
+     {"clue": "no_forced_locks"}
+    ],
+    "again": [{"say": "Same clean lock. Same missing coins. Someone with a key."}]},
+   {"id": "washers", "label": "Washers", "kind": "look", "x": 440, "y": 262, "w": 396, "h": 160, "walk": 640,
+    "do": [{"say": "Eight washers, two thirds working. The sloshing is almost soothing."}]},
+   {"id": "dryers", "label": "Dryers", "kind": "look", "x": 1010, "y": 262, "w": 156, "h": 160, "walk": 1060,
+    "do": [{"say": "Warm to the touch. Someone left a single red sock inside and no explanation."}]},
+   {"id": "notices", "label": "Notice board", "kind": "look", "x": 430, "y": 150, "w": 130, "h": 94, "walk": 495,
+    "do": [{"say": "Lost cats, piano lessons, a flyer for a mahjong night, no address, only a phone number."}]},
+   {"id": "vending", "label": "Soap machine", "kind": "look", "x": 1176, "y": 262, "w": 74, "h": 160, "walk": 1130,
+    "do": [{"say": "Soap, softener, and something called Spring Meadow that smells like a car air freshener."}]},
+   {"id": "back_door", "label": "Back door", "kind": "use", "x": 1400, "y": 222, "w": 100, "h": 200, "walk": 1450,
+    "do": [
+     {"say": "A steel door onto the back lane. The bolt is drawn back, and the door's only shut because it's heavy."},
+     {"if": ["!door_unlocked"], "then": [
+      {"say": "Mrs. Tam swore Danny locks this every night. Somebody didn't."},
+      {"clue": "door_unlocked"}
+     ]},
+     {"go": "back_lane"}
+    ],
+    "again": [{"go": "back_lane"}]}
+  ]},
+
+  "golden_lotus": {"name": "Golden Lotus", "npcs": [
+   {"char": "rosa", "x": 1010}
+  ], "hotspots": [
+   {"id": "rosa", "label": "Rosa", "kind": "talk", "x": 970, "y": 250, "w": 80, "h": 230, "walk": 930,
+    "do": [{"talk": "rosa"}], "again": [{"talk": "rosa"}]},
+   {"id": "counter", "label": "Counter", "kind": "look", "x": 380, "y": 330, "w": 420, "h": 130, "walk": 590,
+    "do": [{"say": "The cook slides you a bowl without being asked. You pay anyway. It is the best forty minutes of your week, compressed into eight dollars."}]},
+   {"id": "menu", "label": "Menu board", "kind": "look", "x": 850, "y": 120, "w": 160, "h": 116, "walk": 930,
+    "do": [{"say": "Congee is ten fifty. Everything on this board has gone up a dollar since you last looked."}]},
+   {"id": "jukebox", "label": "Jukebox", "kind": "look", "x": 1196, "y": 262, "w": 62, "h": 160, "walk": 1160,
+    "do": [{"say": "A slow song about rain. Of course it is."}]}
+  ]},
+
+  "back_lane": {"name": "The back lane", "hotspots": [
+   {"id": "bins", "label": "Bins", "kind": "inspect", "x": 514, "y": 322, "w": 152, "h": 100, "walk": 590,
+    "requires": ["no_forced_locks"], "locked": "A dumpster in a wet lane. You don't know what you'd be looking for.",
+    "do": [
+     {"say": "You lift the lid with a pen and breathe through your mouth."},
+     {"say": "Under the soaked cardboard: half a betting slip, torn across the middle. Mahjong parlour stationery, a name in biro: DANNY."},
+     {"clue": "betting_slip"},
+     {"say": "And in the corner of the bin, dry, as if it was dropped yesterday: a matchbook with a green jade lantern on the cover."},
+     {"clue": "matchbook"}
+    ],
+    "again": [{"say": "Nothing else but rainwater and last week's lunch."}]},
+   {"id": "lane_crates", "label": "Crates", "kind": "look", "x": 1010, "y": 372, "w": 80, "h": 50, "walk": 1000,
+    "do": [{"say": "Empty crates. Someone has been sitting on them. Fresh cigarette ends, three brands."}]},
+   {"id": "lane_gate", "label": "Gate", "kind": "look", "x": 1240, "y": 250, "w": 80, "h": 172, "walk": 1170,
+    "do": [{"say": "Chain-link, locked. Beyond it, the neon of the next street, close enough to hear and too far to reach."}]}
+  ]}
+ },
+
+ "clues": {
+  "theft_pattern":  {"title": "Tuesday nights", "text": "The coin boxes are always found light on Wednesday morning, so the thefts happen overnight on Tuesdays."},
+  "keys":           {"title": "Three keys", "text": "Only Mrs. Tam, Danny and the repairman, Mr. Kwok, hold keys to the coin boxes."},
+  "danny_gap":      {"title": "Danny's gap", "text": "Danny clocked out at 10:40 on Tuesday and back in at 12:45. He has no account of those two hours."},
+  "danny_debts":    {"title": "Mahjong debts", "text": "Danny owes the mahjong parlour on Canal Street a lot of money."},
+  "no_forced_locks":{"title": "A clean lock", "text": "Machine 7's coin box was never forced. Whoever emptied it used a key."},
+  "door_unlocked":  {"title": "Unbolted back door", "text": "The laundromat's back door was left unbolted, even though Danny says he locks it nightly."},
+  "betting_slip":   {"title": "Torn betting slip", "text": "Half a mahjong parlour slip with Danny's name, thrown in the back lane's bin."},
+  "matchbook":      {"title": "Jade Lantern matchbook", "text": "A matchbook with a jade lantern on the cover. Rosa may know the name."},
+  "danny_door":     {"title": "The unlocked door", "text": "Danny admits he was paid to leave the back door unbolted on Tuesday nights. He never touched the coins."},
+  "grey_suit_tuesday": {"title": "The man in grey", "text": "Every Tuesday around eleven a man in a grey suit uses machine 7 and never washes a thing."},
+  "brennan_pushes": {"title": "Brennan wants it closed", "text": "Officer Brennan keeps steering you toward Danny and away from the back door."},
+  "brennan_envelope": {"title": "An envelope for Brennan", "text": "Rosa saw Officer Brennan take an envelope from the man in grey, on the corner outside."},
+  "kwok_scar":      {"title": "A scar through the eyebrow", "text": "Mr. Kwok has a thin white scar through his left eyebrow."},
+  "kwok_swap":      {"title": "The swap, on film", "text": "A photo of Mr. Kwok, in a grey suit, swapping a package inside machine 7. The coins were cover for a dead drop."}
+ },
+
+ "interviews": {
+  "tam": {"character": "tam",
+   "greeting": [
+    {"say": "Detective. Good, you came. Fourth month, sixth theft, and I'm told I cannot afford to lose another dollar.", "who": "tam"},
+    {"say": "She keeps her hands flat on the counter, like a woman who counts for a living."}
+   ],
+   "questions": [
+    {"id": "tam1", "ask": "What exactly has been taken?", "do": [
+      {"say": "The coin boxes. Machines four, seven, nine, mostly seven. Hundreds, detective, not pocket change.", "who": "tam"},
+      {"say": "And it's always Wednesday morning when I open the boxes and find them light.", "who": "tam"},
+      {"clue": "theft_pattern"}]},
+    {"id": "tam2", "ask": "Who has keys to the coin boxes?", "do": [
+      {"say": "Me. Danny. And Mr. Kwok, who fixes the machines. That's all, I swear on my husband's grave.", "who": "tam"},
+      {"clue": "keys"}]},
+    {"id": "tam3", "ask": "What about your nephew?", "do": [
+      {"say": "My sister's boy. Sweet, but he plays mahjong with money he doesn't have. It's him. Tell me it's not him.", "who": "tam"},
+      {"say": "She doesn't want an answer. She wants permission."}]},
+    {"id": "tam4", "ask": "You said the back door is always locked?", "requires": ["door_unlocked"], "do": [
+      {"say": "Every night. Danny does it himself, he's a good boy about that.", "who": "tam"},
+      {"say": "You let her keep believing it for now."}]}
+   ]},
+
+  "danny": {"character": "danny",
+   "greeting": [
+    {"say": "I didn't touch it. Whatever she told you, I didn't touch the money.", "who": "danny"}
+   ],
+   "questions": [
+    {"id": "danny1", "ask": "Where were you Tuesday night?", "do": [
+      {"say": "Here. Working. I mean, mostly.", "who": "danny"},
+      {"say": "The time clock by the soap machine says otherwise: out at 10:40, back in at 12:45. Two hours, and a boy who suddenly can't meet your eye."},
+      {"clue": "danny_gap"}]},
+    {"id": "danny2", "ask": "Is it true you owe money at the mahjong parlour?", "do": [
+      {"say": "Eight thousand. It's not a secret. Everyone on the block knows, that's what's wrong with this street.", "who": "danny"},
+      {"clue": "danny_debts"}]},
+    {"id": "danny3", "ask": "Do you lock the back door every night?", "do": [
+      {"say": "Always. Always, always.", "who": "danny"},
+      {"say": "Three 'always' is two too many."}]},
+    {"id": "danny4", "ask": "I found this torn slip in the bin behind your back door.", "requires": ["betting_slip"], "do": [
+      {"say": "...Okay. Okay. Not here, she'll hear.", "who": "danny"},
+      {"say": "A man came by last month. Said my debt could wait if I left the back door unbolted on Tuesdays. That's all, I swear, that's all I did.", "who": "danny"},
+      {"say": "I never touched a coin. I never even asked who he was. He wore a grey suit and a hat, kept his face down.", "who": "danny"},
+      {"clue": "danny_door"}]}
+   ]},
+
+  "brennan": {"character": "brennan",
+   "greeting": [
+    {"say": "Heard you were poking around. Don't overthink this one, detective. It's a family thing.", "who": "brennan"}
+   ],
+   "questions": [
+    {"id": "bren1", "ask": "Any leads on the thefts?", "do": [
+      {"say": "The nephew's a gambler and he's got the keys. Sign Mrs. Tam's complaint and I'll arrest him before supper.", "who": "brennan"}]},
+    {"id": "bren2", "ask": "You cover this beat a long time?", "do": [
+      {"say": "Eleven years. Canal Street knows me. Canal Street likes me.", "who": "brennan"}]},
+    {"id": "bren3", "ask": "Mind if I look at the back door?", "do": [
+      {"say": "Waste of your time. Nothing there. Take my word for it.", "who": "brennan"},
+      {"say": "He steps half a pace to his right, between you and the back of the shop."},
+      {"clue": "brennan_pushes"}]}
+   ]},
+
+  "rosa": {"character": "rosa",
+   "greeting": [
+    {"say": "Long night on the ward. If you're here about the laundromat, Mrs. Tam already told the whole block.", "who": "rosa"}
+   ],
+   "questions": [
+    {"id": "rosa1", "ask": "You use Tam's laundromat?", "do": [
+      {"say": "Every Tuesday, after my shift. Eleven o'clock. It's the only time it's quiet.", "who": "rosa"}]},
+    {"id": "rosa2", "ask": "Seen anything odd there?", "do": [
+      {"say": "Odd? On this street? Ask me again if you've got something to put on the table.", "who": "rosa"}]},
+    {"id": "rosa3", "ask": "Do you know this matchbook?", "requires": ["matchbook"], "do": [
+      {"say": "Where did you get that? That's... the Jade Lantern. You don't carry those in here.", "who": "rosa"},
+      {"say": "She looks at the door, then at you, and lowers her voice."},
+      {"say": "There's a man in a grey suit at machine 7 every Tuesday, eleven sharp. He never washes anything. He opens the drum and takes something out, puts something in.", "who": "rosa"},
+      {"clue": "grey_suit_tuesday"}]},
+    {"id": "rosa4", "ask": "Anyone else around when he's there?", "requires": ["grey_suit_tuesday"], "do": [
+      {"say": "The beat cop. Brennan. He meets the man on the corner after and they shake hands. There's an envelope. I don't ask.", "who": "rosa"},
+      {"clue": "brennan_envelope"}]}
+   ]}
+ },
+
+ "stakeouts": {
+  "tuesday": {"title": "Tuesday night", "clock": "TUE", "start": 1320, "end": 1430,
+   "hint": "Wait until he is at machine 7, then press the camera.",
+   "on_photo": [
+    {"say": "The flash goes off in the rain like a small lightning bolt. Inside the window, the grey suit stands very still, one arm in the drum of machine 7."},
+    {"say": "You'll need the print to see the face. But you don't need the print for the scar through his left eyebrow."},
+    {"clue": "kwok_swap"},
+    {"say": "Mr. Kwok. Repairman, key-holder, and the Jade Lantern's laundry man. The coins were a cover story. The washers are a dead drop."},
+    {"choice": {"prompt": "You've got what you came for. Make your call now?", "options": [
+      {"text": "Make my call", "do": [{"close_case": true}]},
+      {"text": "Not yet", "do": [{"say": "The photo can wait in your pocket until you're ready. The case file is on your corkboard."}]}
+    ]}}
+   ],
+   "on_give_up": [
+    {"say": "You pull the blinds. Whatever happens at machine 7 tonight, you'll have to see it another time."}
+   ]}
+ },
+
+ "objectives": [
+  {"id": "family", "text": "Question Mrs. Tam and Danny in the laundromat", "done": ["met_tam", "met_danny"]},
+  {"id": "machine", "text": "Inspect machine 7's coin box", "done": ["no_forced_locks"]},
+  {"id": "lane", "text": "Go out the laundromat's back door and search the bins", "done": ["matchbook"]},
+  {"id": "rosa", "text": "Show Rosa the matchbook at the Golden Lotus", "done": ["grey_suit_tuesday"]},
+  {"id": "watch", "text": "Watch the laundromat from your office window", "done": ["kwok_swap"]},
+  {"id": "call", "text": "Make your call from the case file", "done": ["ended"]}
+ ],
+
+ "callable": ["met_tam", "met_danny"],
+
+ "finale": [
+  {"choice": {"prompt": "How do you close the case?", "options": [
+    {"text": "Take the photos to Brennan's sergeant", "requires": ["kwok_swap"], "locked": "You don't have proof of who's really behind it yet.",
+     "do": [{"ending": "clean_sweep"}]},
+    {"text": "Confront Danny privately and keep the triad out of it", "requires": ["kwok_swap", "danny_door"], "locked": "You don't know the whole story yet. Finish your investigation first.",
+     "do": [{"ending": "family_first"}]},
+    {"text": "Tell Mrs. Tam it's Danny", "do": [{"ending": "wrong_boy"}]},
+    {"text": "Not yet", "do": []}
+  ]}}
+ ],
+
+ "endings": {
+  "clean_sweep": {"kind": "Justice", "name": "Clean sweep",
+   "text": "You photograph the drop and take it to Brennan's sergeant, not Brennan. Kwok is arrested. Danny keeps his job, and Mrs. Tam knits you a scarf you never asked for. Somewhere across the city, the Jade Lantern learns your name.",
+   "carry": ["jade_lantern_knows_you", "brennan_exposed"]},
+  "family_first": {"kind": "Compromise", "name": "Family first",
+   "text": "You tell Danny what you know and keep the triad out of it. He promises to quit the mahjong table. The drops move to another laundromat, and Mrs. Tam, who never learns why the thefts stopped, halves your rent.",
+   "carry": ["tam_rent_halved", "kwok_free"]},
+  "wrong_boy": {"kind": "Failure", "name": "Wrong boy",
+   "text": "You accuse Danny on the first evidence. Mrs. Tam fires him on the spot. The thefts continue the following Tuesday, and Mrs. Tam stops talking to you.",
+   "carry": ["tam_stopped_talking", "thefts_continue"]}
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "cases": [
+  {"id":"spin-cycle","number":1,"title":"Spin Cycle","kind":"Theft · tutorial","hue":"#3fc1c9","file":"spin-cycle.json",
+   "hook":"Someone is emptying the coin boxes in the laundromat under your office. Mrs. Tam blames her nephew. The coins are the least of it."},
+  {"id":"route-nine","number":2,"title":"Last Bus on Route 9","kind":"Missing person","hue":"#f2c14e","needs":["spin-cycle"],
+   "hook":"A 19-year-old got on the last bus at 1:12 a.m. She never got off at her stop."},
+  {"id":"neon-saint","number":3,"title":"The Neon Saint","kind":"Murder disguised as accident","hue":"#ff4f9a","needs":["route-nine"],
+   "hook":"The man who kept Chinatown's neon burning is found dead under his own sign."},
+  {"id":"paper-cranes","number":4,"title":"Paper Cranes","kind":"Serial killer, ciphers","hue":"#e8e3d3","needs":["neon-saint"],
+   "hook":"Three bodies, each with a folded paper crane. The fourth arrives at your office."},
+  {"id":"rain-check","number":5,"title":"Rain Check","kind":"Blackmail","hue":"#7aa8ff","needs":["paper-cranes"],
+   "hook":"A councilwoman pays you to find who is sending her photos from a hotel room she was never in."},
+  {"id":"ninth-floor","number":6,"title":"The Ninth Floor","kind":"Locked room murder","hue":"#c9a227","needs":["rain-check"],
+   "hook":"A shipping magnate dies in his penthouse office. Door locked from inside."},
+  {"id":"cold-water","number":7,"title":"Cold Water","kind":"Cold case, 1987","hue":"#4fb3a9","needs":["ninth-floor"],
+   "hook":"Floodwater uncovers a car in the harbour with a body inside, missing since 1987."},
+  {"id":"ash-canal","number":8,"title":"Ash on Canal Street","kind":"Arson, fraud","hue":"#ff7a3d","needs":["cold-water"],
+   "hook":"A tenement fire kills two. The landlord collects the insurance."},
+  {"id":"jade-dragon","number":9,"title":"The Jade Dragon","kind":"Heist","hue":"#36d17a","needs":["ash-canal"],
+   "hook":"A Ming jade dragon vanishes from a museum gala during a blackout."},
+  {"id":"own-shadow","number":10,"title":"Your Own Shadow","kind":"Finale, frame-up","hue":"#e0362c","needs":["jade-dragon"],
+   "hook":"You wake on your office floor next to a dead police informant and your own gun."}
+ ]
+}
