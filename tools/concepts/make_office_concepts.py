@@ -271,8 +271,9 @@ def office(d):
         pts = [(px + math.cos(a) * sx_ * w - math.sin(a) * sz * h, top + 0.002 + i * 0.004, pz + math.sin(a) * sx_ * w + math.cos(a) * sz * h)
                for sx_, sz in ((0, 0), (1, 0), (1, 1), (0, 1))]
         q.append(Quad(pts, c, (0, 1, 0)))
-    q += box(dx + 1.35, top, dz + 0.65, dx + 1.43, top + 0.28, dz + 0.73, C("#6a3a10"), top=C("#b06a20"))  # whiskey bottle
-    q += box(dx + 1.37, top + 0.28, dz + 0.67, dx + 1.41, top + 0.34, dz + 0.71, C("#202020"))
+    if d.get("bottle", True):
+        q += box(dx + 1.35, top, dz + 0.65, dx + 1.43, top + 0.28, dz + 0.73, C("#6a3a10"), top=C("#b06a20"))  # whiskey bottle
+        q += box(dx + 1.37, top + 0.28, dz + 0.67, dx + 1.41, top + 0.34, dz + 0.71, C("#202020"))
     q += box(dx + 1.2, top, dz + 0.6, dx + 1.27, top + 0.08, dz + 0.67, C("#c09050"), top=C("#e0b070"))    # glass
     q += box(dx + 0.3, top, dz + 0.62, dx + 0.52, top + 0.07, dz + 0.78, C("#101012"), top=C("#1a1a1e"))  # telephone
     q += box(dx + 0.28, top + 0.07, dz + 0.64, dx + 0.54, top + 0.11, dz + 0.7, C("#101012"))

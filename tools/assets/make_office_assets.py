@@ -22,6 +22,14 @@ def main(out):
     s.DESIGN["detective"] = None
     strip = s.render_strip()
     strip.save(os.path.join(out, "office.png"))
+    # intro-player variant: no bottle behind the phone and no painted-on rain (the player animates the rain itself)
+    if os.environ.get("INTRO_OFFICE"):
+        s.DESIGN.update(bottle=False, rain=0)
+        clean = s.render_strip()
+        merged = strip.copy()          # keep the committed pixels everywhere except the window glass and the bottle
+        for box in ((497, 130, 747, 334), (664, 338, 688, 374)):
+            merged.paste(clean.crop(box), box[:2])
+        merged.save(os.environ["INTRO_OFFICE"])
     cam = oc.Camera(**s.make_camera())
 
     def px(p):
