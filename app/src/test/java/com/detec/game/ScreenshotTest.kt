@@ -5,6 +5,9 @@ import android.graphics.Canvas
 import android.view.View
 import com.detec.game.debug.DebugMenu
 import com.detec.game.debug.DebugVars
+import com.detec.game.story.CaseManager
+import com.detec.game.story.CorkBoard
+import com.detec.game.story.boardModel
 import com.detec.game.suggestions.SuggestionsDialog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -164,5 +167,31 @@ class ScreenshotTest {
         SuggestionsDialog.show(act)
         ShadowLooper.idleMainLooper()
         save(capture(ShadowDialog.getLatestDialog().window!!.decorView), "suggestions.png")
+    }
+
+    /** The cork board case view, partway through Spin Cycle. */
+    @Test
+    fun corkBoard() {
+        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val e = CaseManager(act).engine
+        listOf("theft_pattern", "keys", "no_forced_locks", "danny_gap", "door_unlocked", "betting_slip", "matchbook", "grey_suit_tuesday", "brennan_envelope", "kwok_scar")
+            .forEach { e.state.addClue(it) }
+        listOf("tam", "danny", "brennan", "kwok").forEach { e.state.set("met_$it") }
+        listOf("theft_pattern", "keys", "no_forced_locks").forEach { e.state.set("seen:$it") }
+        val model = e.boardModel()
+        assertEquals(10, model.cluesFound)
+        assertEquals(5, model.timeline.size)
+        assertTrue(model.people.any { it.unknown })
+        val d = CorkBoard.show(act, model, emptyList()) {}
+        ShadowLooper.idleMainLooper()
+        val v = d.window!!.decorView
+        v.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, 1080, 2400)
+        save(capture(v), "corkboard.png")
+        d.dismiss()
+        val full = com.detec.game.story.CorkBoardView(act, model)
+        full.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        full.layout(0, 0, full.measuredWidth, full.measuredHeight)
+        save(capture(full), "corkboard-full.png")
     }
 }

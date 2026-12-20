@@ -66,13 +66,20 @@ class Objective(val id: String, val text: String, val done: Condition)
 
 class EndingDef(val id: String, val kind: String, val name: String, val text: String, val carry: List<String>)
 
+/** What the cork board shows beyond clues and people: a timeline that fills in as clues are found, and people you know exist but haven't identified. */
+class BoardEvent(val at: String, val text: String, val requires: Condition)
+class BoardUnknown(val name: String, val requires: Condition, val until: Condition)
+class BoardDef(val timelineTitle: String, val events: List<BoardEvent>, val unknowns: List<BoardUnknown>) {
+    companion object { val NONE = BoardDef("", emptyList(), emptyList()) }
+}
+
 class CaseDef(
     val id: String, val number: Int, val title: String, val kind: String, val hook: String, val length: String,
     val intro: List<Action>, val start: String,
     val characters: Map<String, Character>, val clues: Map<String, ClueDef>, val doors: Map<Int, String>,
     val locations: Map<String, Location>, val interviews: Map<String, Interview>, val stakeouts: Map<String, StakeoutDef>,
     val objectives: List<Objective>, val endings: Map<String, EndingDef>, val finale: List<Action>, val finaleReady: Condition,
-    val callable: Condition,
+    val callable: Condition, val board: BoardDef = BoardDef.NONE,
 )
 
 /** One line of assets/cases/index.json: the list of cases, playable or not yet. */
@@ -145,7 +152,18 @@ object CaseParser {
             actions(o.optJSONArray("intro")), o.optString("start", "street"),
             chars, clues, doors, locs, interviews, stakeouts, objectives, endings,
             actions(o.optJSONArray("finale")), Condition.of(o.optJSONArray("finale_ready")), Condition.of(o.optJSONArray("callable")),
+            board(o.optJSONObject("board")),
         )
+    }
+
+    private fun board(b: JSONObject?): BoardDef {
+        if (b == null) return BoardDef.NONE
+        val t = b.optJSONObject("timeline")
+        val ev = t?.optJSONArray("events")
+        val events = List(ev?.length() ?: 0) { i -> ev!!.getJSONObject(i).let { BoardEvent(it.getString("at"), it.getString("text"), Condition.of(it.optJSONArray("requires"))) } }
+        val un = b.optJSONArray("unknowns")
+        val unknowns = List(un?.length() ?: 0) { i -> un!!.getJSONObject(i).let { BoardUnknown(it.getString("name"), Condition.of(it.optJSONArray("requires")), Condition.of(it.optJSONArray("until"))) } }
+        return BoardDef(t?.optString("title", "Timeline") ?: "", events, unknowns)
     }
 
     private fun obj(o: JSONObject, k: String) = o.optJSONObject(k) ?: JSONObject()
