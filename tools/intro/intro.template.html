@@ -42,7 +42,7 @@ button:active{background:#2a1d38}
    <input id="seek" type="range" min="0" max="1000" value="0">
    <span id="tm">0:00</span>
    <select id="spd"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
-   <select id="keep" title="Which take the rest of the film continues with"><option value="1">Story: take 1</option><option value="2">Story: take 2</option><option value="3">Story: take 3</option><option value="4">Story: take 4</option><option value="5">Story: take 5</option></select><button id="snd">🔇</button><button id="fs">⛶</button>
+   <select id="keep" style="display:none" title="Which take the rest of the film continues with"><option value="1">Story: take 1</option><option value="2">Story: take 2</option><option value="3">Story: take 3</option><option value="4">Story: take 4</option><option value="5">Story: take 5</option></select><button id="snd">🔇</button><button id="fs">⛶</button>
   </div>
   <div id="tl"></div>
  </div>
@@ -81,7 +81,7 @@ const SHOTS=[
 ];
 /* Scene 4 (the get-up) is shot as five takes in a row. Global time T runs through all of them;
    local time (what the shots and actor use) repeats 14→24.6 for each take, then carries on. */
-const NT=5, TL=10.6, T4=14, TAKES_END=T4+NT*TL, REST_SHIFT=TAKES_END-24;
+const NT=Math.max(1,Math.min(5,+(new URLSearchParams(location.search).get('takes')||1))), TL=NT>1?10.6:10, T4=14, TAKES_END=T4+NT*TL, REST_SHIFT=TAKES_END-24;
 const TOTAL=64+REST_SHIFT;
 function mapT(g){
  if(g<T4)return {T:g,take:0};
@@ -101,7 +101,7 @@ const SUBS=[
 const TAKE_NAMES=['Prop and push','Hat and headache','Hands behind, face in hands','Stretch and yawn','Hungover cough'];
 const SEGS=[];
 SHOTS.forEach((sh,i)=>{
- if(i===3){for(let k=0;k<NT;k++)SEGS.push({g0:T4+k*TL,g1:T4+(k+1)*TL,label:'4.'+(k+1)+' '+TAKE_NAMES[k]});}
+ if(i===3){for(let k=0;k<NT;k++)SEGS.push({g0:T4+k*TL,g1:T4+(k+1)*TL,label:NT>1?'4.'+(k+1)+' '+TAKE_NAMES[k]:'4. '+sh.n});}
  else if(i<3)SEGS.push({g0:sh.a,g1:sh.b,label:(i+1)+'. '+sh.n});
  else SEGS.push({g0:sh.a+REST_SHIFT,g1:sh.b+REST_SHIFT,label:(i+1)+'. '+sh.n});
 });
@@ -173,7 +173,7 @@ function sofaPose(T){
  const kn=(sd)=>{const o=rot2(sd*24*s*.9,26*s*sl,thL);return [hx+o[0],hy+o[1]-4]};
  const P=(name,sd)=>{
   switch(name){
-   case 'rest':return up(sd*13,-6);
+   case 'rest':return up(sd*11.5,-4);
    case 'chest':return up(-sd*4,-17);
    case 'face':return up(sd*2,-25);
    case 'temple':return up(sd*9,-29);
@@ -182,11 +182,11 @@ function sofaPose(T){
    case 'behind':return [hx+sd*40,hy+4];
    case 'plant':return sd>0?[1098,398]:[1022,398];
    case 'knee':return kn(sd);
-   case 'side':return [hx+sd*32,hy+38];
+   case 'side':return up(sd*11.5,-4);
   }
  };
  const arms=[];
- if(T>=17.6&&T<24.8){
+ if(T<24.8){
   const KS=ARMS[V];
   for(const [sd,keys] of [[1,KS.R],[-1,KS.L]]){
    let i=0;while(i<keys.length-2&&T>=keys[i+1][0])i++;
@@ -246,27 +246,28 @@ function limb(a,b,w,col,dx){ // rotated rectangle between two points
  const ang=Math.atan2(b[1]-a[1],b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]);
  ctx.save();ctx.translate(a[0]+dx,a[1]);ctx.rotate(ang);ctx.fillStyle=col;ctx.fillRect(-w*.45,-w/2,len+w*.9,w);ctx.restore();
 }
-function handShape(pt,ang,pose,dx,flat){ // flat: single colour for the neon fringe layers
+function handShape(pt,ang,pose,dx,flat){ // simple mitten-style hand: palm, one finger block, thumb nub. flat = single colour (neon fringe)
  ctx.save();ctx.translate(pt[0]+dx,pt[1]);ctx.rotate(ang);
- const c=(i,col)=>flat||col, pw=pose==='fist'?10:9, ph=pose==='fist'?9:8;
- ctx.fillStyle=flat||SK[0];ctx.fillRect(1,-ph/2,pw,ph);                     // palm / back of hand
- if(pose==='fist'){ctx.fillRect(9,-5,3,10);}
- else{const n=pose==='pinch'?2:4,sp=pose==='open'?1.6:.7;
-  for(let i=0;i<n;i++){const y=-ph/2+ (ph/(n))*i+ (pose==='pinch'?1:0);const l=pose==='relax'?5:(pose==='pinch'?5:7)-(i===0||i===3?1:0);
-   ctx.fillStyle=flat||SK[0];ctx.fillRect(pw,y+i*(sp-.6)-.3,l,ph/n-.7);}
-  ctx.fillStyle=flat||SK[0];ctx.save();ctx.rotate(pose==='open'?-.7:-.35);ctx.fillRect(1,-ph/2-4.5,6,3.4);ctx.restore(); // thumb
- }
- if(!flat){ // shading, finger gaps, knuckles, a wristwatch strap
-  ctx.fillStyle=SK[1];ctx.fillRect(1,ph/2-2,pw,2);
-  if(pose==='fist'){ctx.fillStyle=SK[2];for(let i=0;i<3;i++)ctx.fillRect(9,-3+i*3,1,1);ctx.fillStyle='rgba(255,220,190,.35)';ctx.fillRect(9,-4,2,1);}
-  else{ctx.fillStyle=SK[2];const n=pose==='pinch'?2:4;for(let i=1;i<n;i++)ctx.fillRect(pw+1,-ph/2+(ph/n)*i-.6,5,.8);}
-  ctx.fillStyle='rgba(255,220,190,.3)';ctx.fillRect(2,-ph/2,pw-3,1);
+ const fist=pose==='fist', pinch=pose==='pinch', open=pose==='open', relax=pose==='relax';
+ const pw=fist?9:8.5, ph=fist?9:8, fl=fist?3:(relax?5:(open?7:6)), fh=fist?ph:ph-(relax?1.5:1);
+ const T1=flat||SK[0], T2=flat||SK[1];
+ ctx.fillStyle=T1;
+ ctx.fillRect(1,-ph/2,pw,ph);                                   // palm / back of the hand
+ ctx.fillRect(1+pw,-fh/2+(relax?1:0),fl,fh-(pinch?2:0));        // fingers as one block
+ ctx.fillRect(1+pw+fl,-fh/2+2+(relax?1:0),1.5,fh-4);            // rounded tip
+ // thumb nub
+ ctx.save();ctx.rotate(open?-.55:(fist?-.2:-.3));ctx.fillRect(2,-ph/2-3.6,fist?6:7,3.8);ctx.restore();
+ if(!flat){
+  ctx.fillStyle=T2;ctx.fillRect(1,ph/2-2,pw+fl,2);              // shaded underside
+  ctx.fillStyle=SK[2];ctx.fillRect(1+pw,-fh/2+1,1,fh-2);        // crease where the fingers begin
+  if(fist){ctx.fillStyle='rgba(255,225,200,.35)';ctx.fillRect(1+pw-2,-ph/2+1,3,1.4);}
+  ctx.fillStyle='rgba(255,225,200,.28)';ctx.fillRect(2,-ph/2,pw-2,1);   // soft top light
  }
  ctx.restore();
 }
 function drawArm(A,s){
  // two-bone arm shoulder → elbow → hand. Neon fringe (pink left, teal right) first, then sleeve and hand.
- const sh=A.sh,hand=A.hand,sd=A.sd,L=10*s;
+ const sh=A.sh,hand=A.hand,sd=A.sd,L=8.8*s;
  const dx=hand[0]-sh[0],dy=hand[1]-sh[1],d=Math.hypot(dx,dy)||1,reach=Math.min(d,2*L-.5),ux=dx/d,uy=dy/d;
  const h=Math.sqrt(Math.max(0,L*L-(reach/2)**2));
  const ex=sh[0]+ux*reach/2+uy*h*sd*.9, ey=sh[1]+uy*reach/2-ux*h*sd*.9; // elbow bends out and down
@@ -473,14 +474,14 @@ function render(T){
  if(T>6.2&&T<7.5)fade=Math.max(fade,1-Math.abs(T-6.85)/.65*1);   // dip-to-black dissolve
  if(T>6.2&&T<7.5)fade=Math.max(fade,0);
  if(T>=60.5)fade=Math.max(fade,seg(T,61.0,63.6));
- if(m.take){const lt=T-T4; fade=Math.max(fade,1-seg(lt,0,.35),seg(lt,TL-.45,TL-.05));}   // dip to black between takes
+ if(m.take&&NT>1){const lt=T-T4; fade=Math.max(fade,1-seg(lt,0,.35),seg(lt,TL-.45,TL-.05));}   // dip to black between takes
  if(fade>0){ctx.fillStyle=`rgba(0,0,0,${clamp(fade)})`;ctx.fillRect(0,0,VW,VH);}
  // letterbox pulse on cuts: tiny white flash on lamp switch
  const L=lampState(T); if(T>32.8&&T<32.95){ctx.fillStyle='rgba(255,220,160,.12)';ctx.fillRect(0,0,VW,VH);}
  // DOM overlays
  let sub='';for(const [a,b,tx] of SUBS)if(T>=a&&T<b){sub=tx;}
  $('sub').textContent=sub;$('sub').style.opacity=sub?1:0;
- $('cap').textContent=m.take?(T-T4<3?'SCENE 4.'+m.take+' · '+TAKE_NAMES[m.take-1].toUpperCase():''):((sh.cap&&t>1.2&&t<6)?sh.cap:'');
+ $('cap').textContent=(m.take&&NT>1)?(T-T4<3?'SCENE 4.'+m.take+' · '+TAKE_NAMES[m.take-1].toUpperCase():''):((sh.cap&&t>1.2&&t<6)?sh.cap:'');
  $('title').style.opacity=clamp(seg(T,60.4,62.0)*(1-seg(T,63.2,63.9)));
  const ai=SEGS.findIndex(x=>Tg>=x.g0&&Tg<x.g1);document.querySelectorAll('#tl span').forEach((e,i)=>e.classList.toggle('on',i===ai));
 }
@@ -526,6 +527,7 @@ async function start(){
  for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=255;}g.putImageData(id,0,0);
  const tl=$('tl');SEGS.forEach((x,i)=>{const e=document.createElement('span');e.style.left=x.g0/TOTAL*100+'%';e.style.width=(x.g1-x.g0)/TOTAL*100+'%';e.textContent=x.label;e.title=x.label;if(i%2)e.style.top='16px';e.style.height='16px';e.onclick=()=>{T=x.g0+.01;};tl.appendChild(e);});
  const q=new URLSearchParams(location.search);
+ if(NT>1)$('keep').style.display='';
  if(q.has('t')){T=+q.get('t');window.READY=true;}
  requestAnimationFrame(ts=>{lastTs=ts;frame(ts);});
  if(q.has('t')){$('big').style.display='none';}
