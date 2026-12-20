@@ -1178,7 +1178,6 @@ def alley(cv, P, x0, x1, top_l, top_r):
         yb = d0[1] + (d1[1] - d0[1]) * t
         cv.r(x, ya, x + 1, yb, (34, 26, 22))
     bx, by = wall_pt(1, 0.66, m.WALK_TOP - 96)
-    E(cv, bx - 1, by - 1, bx + 2, by + 2, "#ffe0a0", 1.8)
     cv.light(bx, by + 4, "#ffd090", 70, 1.5)
     cv.cones.append((bx, by, m.WALK_TOP, 0.5, C("#ffd090"), 0.45))
     # pipes running along the right wall
@@ -1250,12 +1249,6 @@ def alley(cv, P, x0, x1, top_l, top_r):
         cv.r(x_, y_ - h_, x_ + w_, y_ - h_ + max(1, h_ * 0.12), C(lid or col) * 1.2)   # lit top edge
         cv.r(x_ + w_ - max(1, w_ * 0.15), y_ - h_, x_ + w_, y_, C(col) * 0.55)         # shaded side
         return x_, y_, w_, h_
-    box(x1 - 60, 0.42, 52, 40, "#284a78", "#3a5e90")               # a blue dumpster at the far end
-    x_, y_ = at(x0 + 6, 0.55)                                   # an old fridge dumped against the left wall
-    cv.r(x_, y_ - 40 * 0.55, x_ + 9, y_, (150, 140, 120))
-    cv.r(x_ + 1, y_ - 40 * 0.55 + 7, x_ + 8, y_ - 40 * 0.55 + 8, (96, 90, 78))
-    cv.r(x_ + 7, y_ - 40 * 0.55 + 2, x_ + 8, y_ - 40 * 0.55 + 6, (80, 76, 66))
-    cv.r(x_ + 7, y_ - 40 * 0.55 + 10, x_ + 8, y_ - 40 * 0.55 + 16, (80, 76, 66))
     # the dumpster stands at the mouth, in front of everything else in the alley
     dx0 = x0 + 8                                                # a big green dumpster, lid half open
     G = (50, 96, 66)
