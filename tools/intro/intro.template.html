@@ -28,6 +28,28 @@ button:active{background:#2a1d38}
 #tl{position:relative;height:34px;margin-top:6px}
 #tl span{position:absolute;top:0;height:100%;line-height:18px;border-left:1px solid #5a3b6d;font-size:10px;color:#8a7a99;white-space:nowrap;padding-left:3px;overflow:hidden;box-sizing:border-box;cursor:pointer}
 #tl span:hover,#tl span.on{color:#ffd78a;background:#ffffff0d}
+
+.noir{font:700 13px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;color:#ff2aa0;background:rgba(255,42,160,.11);border:2px solid #ff2aa0;border-radius:10px;padding:8px 12px;text-shadow:0 0 6px #ff2aa0;cursor:pointer}
+.noir:active{background:#ff2aa0;color:#100c18;text-shadow:none}
+.noir.fill{background:#ff2aa0;color:#100c18;text-shadow:none}
+.noir.cy{color:#2ae0ff;border-color:#2ae0ff;background:rgba(42,224,255,.11);text-shadow:0 0 6px #2ae0ff}.noir.cy.fill{background:#2ae0ff;color:#100c18;text-shadow:none}
+.noir.mu{color:#9688a5;border-color:#9688a5;background:rgba(150,136,165,.11);text-shadow:none}
+#sg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:9;padding:14px;box-sizing:border-box}
+#sg.on{display:flex}
+#sgw{width:min(520px,100%);max-height:100%;display:flex;flex-direction:column;background:rgba(20,15,30,.97);border:2px solid #ff2aa0;border-radius:16px;box-shadow:0 0 24px rgba(255,42,160,.45);color:#ece2f0}
+#sgw h2{margin:0;padding:16px 18px 2px;font:800 20px Georgia,serif;letter-spacing:.04em;color:#ff2aa0}
+#sgw p{margin:0;padding:0 18px 4px;color:#9688a5;font-size:12px}
+#sgb{padding:6px 18px 12px;overflow:auto;flex:1;min-height:60px}
+#sgadd{display:flex;gap:8px;margin-top:8px}
+#sgin{flex:1;background:#1e172a;color:#ece2f0;border:1px solid #3d2f52;border-radius:10px;padding:10px;font:14px/1.3 ui-monospace,Menlo,Consolas,monospace;resize:none;min-height:42px}
+#sgin:focus{outline:none;border-color:#ff2aa0}
+#sgcount{color:#9688a5;font-size:12px;margin:10px 0 0}
+.sgrow{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 4px 8px 10px;background:#1e172a;border:1px solid rgba(255,255,255,.2);border-radius:12px;font-size:14px}
+.sgrow b{flex:none;width:24px;height:24px;border-radius:12px;background:#ff2aa0;color:#100c18;display:flex;align-items:center;justify-content:center;font-size:13px}
+.sgrow span{flex:1;word-break:break-word;white-space:pre-wrap}
+.sgrow u{text-decoration:none;color:#9688a5;font-size:16px;padding:6px 12px;cursor:pointer}
+#sgf{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px 16px}
+#sgtoast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#1e172a;border:1px solid #2ae0ff;color:#ece2f0;border-radius:10px;padding:10px 14px;font-size:13px;display:none;z-index:10}
 </style></head><body>
 <div id="app">
  <div id="stage"><div id="frame">
@@ -42,11 +64,16 @@ button:active{background:#2a1d38}
    <input id="seek" type="range" min="0" max="1000" value="0">
    <span id="tm">0:00</span>
    <select id="spd"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
-   <button id="snd">🔇</button><button id="fs">⛶</button>
+   <button id="snd">🔇</button><button id="fs">⛶</button><button id="sgbtn" class="noir">💡 Suggestions</button>
   </div>
   <div id="tl"></div>
  </div>
 </div>
+<div id="sg"><div id="sgw"><h2>Suggestions</h2><p>Jot it down, then copy the list to Claude</p>
+ <div id="sgb"><div id="sgadd"><textarea id="sgin" rows="1" placeholder="What should change?"></textarea><button id="sgaddb" class="noir fill">Add</button></div>
+ <div id="sgcount"></div><div id="sglist"></div></div>
+ <div id="sgf"><button id="sgclose" class="noir mu">Close</button><button id="sgclear" class="noir mu">Clear</button><button id="sgcopy" class="noir cy fill">Copy all</button></div></div></div>
+<div id="sgtoast"></div>
 <script>
 const IMG={office:"__OFFICE__",det:"__DET__",near:"__NEAR__",far:"__FAR__",car:"__CAR__"};
 </script>
@@ -265,10 +292,12 @@ function drawLyingFigure(br){
  const lift=br*3.4, al=lift*.8, hl=lift*.5, col={c0:'rgb(78,64,50)',c1:'rgb(46,37,30)',c2:'rgb(112,94,74)',tr:'rgb(46,40,40)',tr1:'rgb(28,24,26)',tr2:'rgb(86,74,74)',boot:'rgb(16,13,15)',skin:'rgb(163,117,95)',skin1:'rgb(106,76,61)',hat:'rgb(30,26,24)',band:'rgb(112,30,48)',brim:'rgb(24,20,20)'};
  const parts=(F)=>{ // F(x,y,w,h,colour): everything the figure is made of
   const C=(k)=>k;
-  // far leg, near leg, boots
-  F(988,367,58,13,col.tr);F(988,374,58,6,col.tr1);F(990,367,54,1.5,col.tr2);
-  F(984,377,62,14,col.tr);F(984,385,62,6,col.tr1);F(986,377,58,1.5,col.tr2);
-  F(970,365,19,12,col.boot);F(966,380,19,12,col.boot);F(966,386,6,6,'rgb(8,7,9)');F(972,366,13,1.5,'rgb(70,60,66)');F(968,381,13,1.5,'rgb(70,60,66)');
+  // legs rise from the hips and the ankles rest across the top of the left armrest (its top edge is y=352)
+  const leg=(x0,x1,y,h,rise,c,c1,c2)=>{for(let x=x0;x<x1;x+=2){const u=clamp((x1-x)/(x1-x0)),o=-rise*u*u*(3-2*u),w=Math.min(2,x1-x);
+   F(x,y+o,w,h,c);F(x,y+o+h*.5,w,h*.5,c1);F(x,y+o,w,1.5,c2);}};
+  leg(988,1046,367,13,26,col.tr,col.tr1,col.tr2);
+  leg(984,1046,377,14,38,col.tr,col.tr1,col.tr2);
+  F(970,339,19,12,col.boot);F(966,342,19,12,col.boot);F(966,348,6,6,'rgb(8,7,9)');F(972,340,13,1.5,'rgb(70,60,66)');F(968,343,13,1.5,'rgb(70,60,66)');
   // coat tails over the hips, torso, shading
   F(1036,364,36,28,col.c0);F(1036,385,36,7,col.c1);
   F(1066,360-lift,72,32+lift,col.c0);F(1066,385,72,7,col.c1);F(1068,360-lift,68,2,col.c2);
@@ -320,7 +349,7 @@ function drawSeated(a){
 function deskFront(){ // desk pieces that stay in front of him: top and panel, drawers, legs, typewriter, bottle
  const c=(x,y,w,h)=>ctx.drawImage(O,x,y,w,h,x,y,w,h);
  c(535,372,172,50); c(535,422,60,46); c(625,420,10,24); c(694,420,12,48);
- c(601,346,29,15); c(597,359,37,8); c(595,367,41,19); c(672,349,8,23); c(673,342,5,7);
+ c(601,346,29,15); c(597,359,37,8); c(595,367,41,19);
 }
 function drawSprite(a){
  if(a.mode==='sofa'){drawSofaPuppet(a);return;}
@@ -345,13 +374,19 @@ function drawClock(T){
  ctx.restore();
 }
 function drawWindowRain(T){
- ctx.save();ctx.beginPath();ctx.rect(499,262,246,68);ctx.clip();
- for(let i=0;i<70;i++){
-  const x=499+hsh(i)*246, sp=70+hsh(i+9)*80, y=262+((hsh(i+3)*200+T*sp)%90)-10, l=3+hsh(i+5)*7;
-  ctx.fillStyle=`rgba(190,205,255,${.22+hsh(i+7)*.3})`;ctx.fillRect(Math.round(x),Math.round(y),1,l);
+ // rain on the glass below the blinds: fine streaks sliding down with a slight slant, and a few fat drops that run and stall
+ const X0=501,X1=740,Y0=240,Y1=322,H=Y1-Y0;
+ ctx.save();ctx.beginPath();ctx.rect(X0,Y0,X1-X0,H);ctx.clip();
+ for(let i=0;i<60;i++){
+  const sp=55+hsh(i+9)*70,l=4+Math.floor(hsh(i+5)*8),ph=hsh(i+3)*(H+l),y=Y0-l+((ph+T*sp)%(H+l));
+  const x=X0+hsh(i)*(X1-X0)-(y-Y0)*.06,a=.24+hsh(i+7)*.3;
+  for(let k=0;k<l;k++){ctx.fillStyle=`rgba(196,208,255,${(a*(1-k/l*.8)).toFixed(3)})`;ctx.fillRect(Math.round(x-k*.06),Math.round(y+k),1,1);}   // brighter at the head
  }
- // slow drips down the glass
- for(let i=0;i<7;i++){const x=510+hsh(i+40)*225,y=262+((T*(6+hsh(i)*6)+hsh(i+20)*70)%70);ctx.fillStyle='rgba(150,190,255,.5)';ctx.fillRect(Math.round(x),Math.round(y),1,3);}
+ for(let i=0;i<9;i++){ // drops: slow with sudden slides
+  const per=7+hsh(i+60)*8,u=((T+hsh(i+70)*per)%per)/per,run=u<.6?u*.35:.21+(u-.6)/.4*.79,y=Y0+run*H,x=X0+4+hsh(i+40)*(X1-X0-8);
+  ctx.fillStyle='rgba(170,200,255,.5)';ctx.fillRect(Math.round(x),Math.round(y),2,2);
+  ctx.fillStyle='rgba(170,200,255,.18)';ctx.fillRect(Math.round(x),Math.round(y-Math.min(10,run*H*.5)),1,Math.round(Math.min(10,run*H*.5)));
+ }
  ctx.restore();
 }
 function lampState(T){ // 0 off → 1 on, with a flicker on switch-on
@@ -469,7 +504,9 @@ function handsetPose(T,a){
  if(ringing(T)){y+=Math.sin(T*70)*1.6;x+=Math.sin(T*53)*1.0;}
  return {x,y,ang,u};
 }
-function drawPhone(T,a,part){
+const PHONE_DX=-14;   // the phone sits a little further in from the desk edge
+function drawPhone(T,a,part){ctx.save();ctx.translate(PHONE_DX,0);drawPhone0(T,a,part);ctx.restore();}
+function drawPhone0(T,a,part){
  const sh=ringing(T)?[Math.sin(T*61)*1.1,Math.sin(T*47)*.8]:[0,0];
  const R=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x+sh[0]),Math.round(y+sh[1]),w,h);};
  if(part!=='handset'){
@@ -639,6 +676,30 @@ $('seek').oninput=e=>{T=e.target.value/1000*TOTAL;};
 $('spd').onchange=e=>{speed=+e.target.value;};
 $('snd').onclick=()=>{audioInit();if(AC.state==='suspended')AC.resume();muted=!muted;$('snd').textContent=muted?'🔇':'🔊';};
 $('fs').onclick=()=>{const el=document.documentElement;(document.fullscreenElement?document.exitFullscreen():el.requestFullscreen&&el.requestFullscreen());};
-document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();play(!playing);}if(e.code==='ArrowRight')T=Math.min(TOTAL-.01,T+2);if(e.code==='ArrowLeft')T=Math.max(0,T-2);});
+document.addEventListener('keydown',e=>{if(document.getElementById('sg').classList.contains('on'))return;if(e.code==='Space'){e.preventDefault();play(!playing);}if(e.code==='ArrowRight')T=Math.min(TOTAL-.01,T+2);if(e.code==='ArrowLeft')T=Math.max(0,T-2);});
 start();
+
+/* ---------- suggestions notebook (same idea as the in-game button; the list is kept in this browser) ---------- */
+(()=>{
+ const KEY='casefile.intro.suggestions';let mem=[];
+ const load=()=>{try{const a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return mem}};
+ const save=a=>{mem=a;try{localStorage.setItem(KEY,JSON.stringify(a))}catch(e){}};
+ let items=load();const wasPlaying=()=>playing;let resume=false;
+ const toast=t=>{const e=$('sgtoast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',2800)};
+ const render=()=>{const l=$('sglist');l.innerHTML='';$('sgcount').textContent=items.length?items.length+' on the list':'';
+  if(!items.length){const d=document.createElement('div');d.style.cssText='text-align:center;color:#9688a5;padding:18px 0;font-size:14px';d.textContent='Nothing on the list yet.';l.appendChild(d);}
+  items.forEach((t,i)=>{const r=document.createElement('div');r.className='sgrow';const n=document.createElement('b');n.textContent=i+1;const sp=document.createElement('span');sp.textContent=t;const x=document.createElement('u');x.textContent='✕';x.onclick=()=>{items.splice(i,1);save(items);render();};r.append(n,sp,x);l.appendChild(r);});};
+ const add=()=>{const v=$('sgin').value.trim();if(v){items.push(v);save(items);$('sgin').value='';render();}};
+ const open=()=>{resume=playing;if(playing)play(false);$('sg').classList.add('on');render();setTimeout(()=>$('sgin').focus(),50);};
+ const close=()=>{add();$('sg').classList.remove('on');if(resume)play(true);};
+ $('sgbtn').onclick=open;$('sgclose').onclick=close;$('sgaddb').onclick=add;
+ $('sg').addEventListener('mousedown',e=>{if(e.target===$('sg'))close();});
+ $('sgin').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();add();}e.stopPropagation();});
+ $('sgclear').onclick=()=>{if(!items.length)return;const b=$('sgclear');if(b.dataset.arm){items=[];save(items);render();b.dataset.arm='';b.textContent='Clear';return;}b.dataset.arm='1';b.textContent='Delete all?';setTimeout(()=>{b.dataset.arm='';b.textContent='Clear';},3000);};
+ $('sgcopy').onclick=()=>{add();if(!items.length){toast('Nothing to copy yet.');return;}
+  const txt='Casefile intro scene suggestions:\n'+items.map((t,i)=>(i+1)+'. '+t).join('\n')+'\n';
+  const fb=()=>{const a=document.createElement('textarea');a.value=txt;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();return ok;};
+  const done=ok=>toast(ok?'Copied '+items.length+' suggestions. Paste them to Claude.':'Could not copy. Select the text in the list and copy it by hand.');
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(()=>done(true),()=>done(fb()));else done(fb());};
+})();
 </script></body></html>
