@@ -172,6 +172,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private var viewW = 270
     private var viewH = 600
     private var lastZoom = -1f
+    private var lastCentered = false
     private var lastScreen = 0L
     private val pixelPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false; isDither = false }
     private val spritePaint = Paint().apply { isFilterBitmap = false }
@@ -277,14 +278,15 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
 
     private fun ensureBuffer(sw: Int, sh: Int) {
-        val z = DebugVars.zoom.value
+        val z = if (inOffice) DebugVars.roomZoom(room.id) else DebugVars.zoom.value
         val key = sw.toLong() shl 32 or sh.toLong()
-        if (z == lastZoom && key == lastScreen && buf != null) return
-        lastZoom = z; lastScreen = key
+        val ctr = inOffice && DebugVars.roomCentered(room.id)
+        if (z == lastZoom && key == lastScreen && ctr == lastCentered && buf != null) return
+        lastCentered = ctr; lastZoom = z; lastScreen = key
         viewH = (worldH / z).roundToInt()
         viewW = max(1, (sw.toFloat() * viewH / sh).roundToInt())
         screenScale = sw.toFloat() / viewW
-        camYv = (worldH - viewH).toFloat()
+        camYv = if (ctr) (worldH - viewH) / 2f else (worldH - viewH).toFloat()
         buf?.recycle()
         buf = Bitmap.createBitmap(viewW, viewH, Bitmap.Config.ARGB_8888).also { bc = Canvas(it) }
         vignettePaint.shader = RadialGradient(viewW / 2f, viewH * 0.55f, max(viewW, viewH) * 0.75f,
@@ -784,6 +786,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
     private fun renderOffice(c: Canvas, cx: Int, oy: Float) {
         c.drawBitmap(room.bmp, -cx.toFloat(), oy, pixelPaint)
+        // zoomed out past the room's walls: carry the top and bottom edge on, darker
+        val rh = room.bmp.height
+        if (oy > 0f || oy + rh < viewH) {
+            spritePaint.colorFilter = LightingColorFilter(0x555555, 0)
+            if (oy > 0f) { src.set(0, 0, room.bmp.width, 1); c.drawBitmap(room.bmp, src, RectF(-cx.toFloat(), 0f, -cx.toFloat() + room.bmp.width, oy), spritePaint) }
+            if (oy + rh < viewH) { src.set(0, rh - 1, room.bmp.width, rh); c.drawBitmap(room.bmp, src, RectF(-cx.toFloat(), oy + rh, -cx.toFloat() + room.bmp.width, viewH.toFloat()), spritePaint) }
+            spritePaint.colorFilter = null
+        }
         val arriving = doorState == DoorState.OFFICE_ARRIVE
         val leaving = doorState == DoorState.OFFICE_LEAVE
         val t = if (arriving) doorT / ARRIVE_TIME else if (leaving) doorT / LEAVE_TIME else 0f

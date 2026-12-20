@@ -78,7 +78,24 @@ object DebugVars {
         prefs = p
     }
 
+    /** Camera zoom per room (1.0 = as before, lower = further away). */
+    private val roomZooms = HashMap<String, Float>()
+    const val ROOM_ZOOM_MIN = 0.4f
+    const val ROOM_ZOOM_MAX = 1.5f
+    fun roomZoom(id: String): Float = roomZooms[id] ?: prefs?.getFloat("room_zoom_$id", 1f)?.also { roomZooms[id] = it } ?: 1f
+    fun setRoomZoom(id: String, v: Float) {
+        val z = v.coerceIn(ROOM_ZOOM_MIN, ROOM_ZOOM_MAX)
+        roomZooms[id] = z
+        prefs?.edit()?.putFloat("room_zoom_$id", z)?.apply()
+    }
+
+    /** true = the room sits in the middle of the screen, false = it stays at the bottom. */
+    fun roomCentered(id: String): Boolean = prefs?.getBoolean("room_center_$id", false) ?: false
+    fun setRoomCentered(id: String, v: Boolean) { prefs?.edit()?.putBoolean("room_center_$id", v)?.apply() }
+
     fun resetAll() {
+        for (id in roomZooms.keys.toList()) setRoomZoom(id, 1f)
+        prefs?.edit()?.let { e -> for (k in prefs!!.all.keys) if (k.startsWith("room_center_")) e.remove(k); e.apply() }
         for (v in all) when (v) {
             is BoolVar -> v.value = v.default
             is FloatVar -> v.value = v.default

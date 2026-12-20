@@ -55,6 +55,11 @@ object DebugMenu {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         })
 
+        body.addView(Noir.card(a).apply {
+            addView(Noir.button(a, "Room cameras", Noir.CYAN) { RoomCameraWindow.show(a) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        })
+
         // ---------- the case ----------
         StoryDebug.ui?.let { ui ->
             body.addView(Noir.section(a, "Case"))
