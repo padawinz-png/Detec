@@ -67,30 +67,24 @@ const hsh=n=>{n=Math.sin(n*127.1+311.7)*43758.5453;return n-Math.floor(n)};
 const seg=(T,a,b)=>clamp((T-a)/(b-a));
 
 /* ---------- shot list: camera keyframes are [t, cx, cy, zoom, roll°] relative to shot start ---------- */
-const T_RING=12.0, T_PICK=39.3, LAMP_T=27.9;
+/* Opening part of the intro. Zoom values are relative: 1.0 = the whole set height fits the screen. */
+const T_RING=1e9, T_PICK=1e9, LAMP_T=1e9, LIE_END=1e9;
+const WIN=[100,232];                      // the lit orange window the camera climbs to
 const SHOTS=[
- {n:'Establishing: tilt up',    a:0,    b:6.5,  sc:'street', cap:'CHINATOWN · 6:47 AM', cam:[[0,480,425,1.45,0],[6.5,420,205,1.6,0]]},
- {n:'Pan to the couch, push in',a:6.5,  b:12.0, kz:.6, sc:'office', cam:[[0,560,215,3.0,0],[1.3,640,238,2.4,0],[3.6,900,330,1.55,0],[5.5,1085,372,3.5,0]], blur:[[0,5],[1.1,0],[5.5,0]]},
- {n:'Phone rings: zoom out, whip to the desk',a:12.0,b:18.5,sc:'office', kz:.7, cam:[[0,1085,372,3.5,0],[1.6,930,348,1.7,0],[3.1,745,362,2.3,0],[4.6,686,366,5.2,0],[6.5,690,368,6.0,0]], blur:[[0,0],[.9,0],[1.5,3],[2.7,3],[3.9,0]]},
- {n:'Couch: he sits up',        a:18.5, b:22.2, kz:.7, sc:'office', cam:[[0,1085,350,2.6,0],[3.7,1075,345,2.9,0]]},
- {n:'Low: boots',               a:22.2, b:25.7, kz:.95, lin:1, sc:'office', cam:[[0,1060,452,3.4,0],[.6,1060,452,3.4,0],[3.5,828,458,3.4,0]]},
- {n:'Tracking shot',            a:25.7, b:27.3, sc:'office', cam:[[0,880,340,1.9,0],[1.6,720,345,1.9,0]]},
- {n:'Insert: desk lamp',        a:27.3, b:29.3, sc:'office', cam:[[0,490,355,5.0,0],[2,515,352,4.6,0]], blur:[[0,0]]},
- {n:'Dolly out: he sits',       a:29.3, b:33.3, sc:'office', cam:[[0,690,350,2.4,2],[4,650,350,1.55,0]]},
- {n:'Close-up: smoke and phone',a:33.3, b:41.0, kz:.8, sc:'office', cam:[[0,650,334,3.2,0],[7.7,668,330,3.6,0]], blur:[[0,0]], bgblur:[[0,0],[7.7,2.2]]},
- {n:'Pull back',                a:41.0, b:50.5, sc:'office', cam:[[0,668,326,4.2,0],[9.5,720,300,0.84,-1]]},
+ {n:'Dialogue, scroll down to the street',a:0,   b:10.0, sc:'street', rel:1, cam:[[0,540,-300,1],[5.8,540,-300,1],[8.8,540,300,1],[10,540,300,1]]},
+ {n:'Street: scroll left',        a:10.0, b:17.0, sc:'street', rel:1, cap:'CHINATOWN · 6:47 AM', capT:[.4,4.5], cam:[[0,540,300,1],[7,'L',300,1]]},
+ {n:'Zoom 2.0, pan up to the window',a:17.0,b:24.4, sc:'street', rel:1, cam:[[0,'L',300,1],[2.2,112,420,2.0],[6.0,WIN[0],WIN[1]+4,2.0],[7.4,WIN[0],WIN[1],2.0]]},
+ {n:'Office: pan from the door',  a:24.4, b:34.0, sc:'office', rel:1, cam:[[0,185,330,1],[1.0,185,330,1],[8.6,1085,340,1],[9.6,1085,340,1]]},
+ {n:'Push in on the couch (1.10)',a:34.0, b:38.0, sc:'office', rel:1, cam:[[0,1085,340,1],[2.6,1085,340,1.10],[4,1085,340,1.10]], blur:[[0,0]]},
 ];
-const TOTAL=50.5;
+const TOTAL=38;
 function mapT(g){return {T:g,take:0};}
-const SUBS=[
- [1.0,5.6,"Six forty-seven. The rain hadn't let up since Tuesday."],
- [7.2,10.4,"Neither had the debts."],
- [18.9,22.0,"Nobody calls at this hour with good news."],
- [23.6,26.8,"The bed was a couch. The couch was a lease."],
- [33.4,36.6,"Everybody in this town is guilty of something."],
- [40.6,41.9,"Yeah."],
- [42.2,46.0,"I just get paid to find out what."],
-];
+const SUBS=[];
+const BASEZ=()=>Math.max(VH/600,VW/1080);
+/* dialogue typed out on the black panel above the street */
+const DIALOGUE=[["Six forty-seven.",.8],["The rain hadn't let up",2.3],["since Tuesday.",3.7],["",0],["Neither had the debts.",4.9]];
+const CPS=20;
+function typedAll(T){let n=0;for(const [t,st] of DIALOGUE)n+=Math.floor(clamp((T-st)*CPS,0,t.length));return n;}
 
 const SEGS=[];
 SHOTS.forEach((sh,i)=>{
@@ -130,7 +124,7 @@ const SEAT_X=660;
 function rot2(x,y,th){const c=Math.cos(th),s=Math.sin(th);return [x*c-y*s, x*s+y*c];}
 /* The couch: he lies asleep until the phone wakes him (off camera), then he is already sitting when the camera
    comes back. Upper body and legs are separate pieces rotating around the hips, two arms follow keyframed targets. */
-const LIE_END=16.5, T_STAND=21.4;
+const T_STAND=1e9;
 const ARMS={
  R:[[0,'rest'],[18.4,'rest'],[18.9,'knee'],[19.6,'knee'],[20.0,'face'],[20.7,'face'],[21.0,'knee'],[22.0,'knee'],[22.9,'side']],
  L:[[0,'rest'],[18.4,'rest'],[18.9,'knee'],[22.0,'knee'],[22.9,'side']]};
@@ -143,7 +137,7 @@ function sofaPose(T){
  if(lying){thU+=(br-.5)*.025;
   const j=T-T_RING; if(j>0&&j<.9)thU+=Math.sin(j*30)*Math.exp(-j*5)*.09;}     // twitches when the phone starts
  // two slow heavy breaths once he is sitting up
- const hv=(T>=18.6&&T<21.2)?(Math.sin((T-18.6)*Math.PI*2/1.2-Math.PI/2)*.5+.5)*clamp(seg(T,18.6,19.0))*(1-seg(T,20.6,21.2)):0;
+ const hv=(!lying&&T>=18.6&&T<21.2)?(Math.sin((T-18.6)*Math.PI*2/1.2-Math.PI/2)*.5+.5)*clamp(seg(T,18.6,19.0))*(1-seg(T,20.6,21.2)):0;
  thU+=-hv*5*DEG;
  let lean=Math.sin(Math.min(1,e5*1.6)*Math.PI)*-14*DEG; if(e5>=.62)lean*=1-seg(e5,.62,1);
  thU=lerp(thU,0,e5)+lean; thL=lerp(thL,0,e5); sl=lerp(sl,1,e5);
@@ -177,6 +171,7 @@ function sofaPose(T){
 }
 function lerpP(a,b,t){return [lerp(a[0],b[0],t),lerp(a[1],b[1],t)]}
 function actor(T){
+ return sofaPose(T);
  const a={vis:true,frame:0,x:0,y:478,s:S,flip:false,mode:'',behind:false,seat:0};
  if(T<T_WALK)return sofaPose(T);
  if(T<T_SIT0){
@@ -368,8 +363,35 @@ function drawSmoke(T,a){
  const A=t=>actor(t);
  const mouth=t=>{const b=A(t);return spritePt(b,16,24)};
  const tip=t=>{const b=A(t);const f=t>=39.9?12:smokeFrame(t);const tp=TIP[f]||TIP[12];return spritePt(b,tp[0],tp[1])};
- for(const [t0,t1,s] of EXHALE)em(t0,t1,18,3.8,s,mouth,1.2,22);
- em(35.6,49,9,4.2,.45,tip,.45,26);   // wisp off the cigarette
+ for(const [t0,t1,s] of []) em(t0,t1,18,3.8,s,mouth,1.2,22);
+    // wisp off the cigarette
+}
+function drawPanel(T,z){
+ if(T>10)return;
+ // black dialogue panel stacked above the street; the camera scrolls down off it
+ const g=ctx.createLinearGradient(0,-130,0,0);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');
+ ctx.fillStyle='#000';ctx.fillRect(-1500,-3000,4000,2870);ctx.fillStyle=g;ctx.fillRect(-1500,-131,4000,131);
+ const fs=(PORT?VW*.05:VH*.06)/z,cx=540,cy=-300,lh=fs*1.55;
+ ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+ // frame
+ const fw=Math.min(300,(VW/z)*.42), fh=lh*DIALOGUE.length/2+fs*3.2;
+ ctx.strokeStyle='rgba(217,164,65,.55)';ctx.lineWidth=1.4/z*2;ctx.strokeRect(cx-fw,cy-fh,fw*2,fh*2);
+ ctx.fillStyle='rgba(217,164,65,.9)';ctx.font=`bold ${fs*.55}px "Courier New",monospace`;
+ ctx.fillText('D E T E C T I V E   ( V . O . )',cx,cy-fh+fs*1.0);
+ ctx.font=`bold ${fs}px "Courier New",monospace`;ctx.fillStyle='#e8dcc0';
+ const y0=cy-lh*(DIALOGUE.length-1)/2+fs*.6;let last=-1;ctx.textAlign='left';
+ const lx=t=>cx-ctx.measureText(t).width/2;
+ DIALOGUE.forEach(([t,st],i)=>{const n=Math.floor(clamp((T-st)*CPS,0,t.length));if(n>0)ctx.fillText(t.slice(0,n),lx(t),y0+i*lh);if(n>0&&n<t.length)last=i;});
+ if(last<0)for(let i=DIALOGUE.length-1;i>=0;i--)if(T>DIALOGUE[i][1]&&DIALOGUE[i][0]){last=i;break;}
+ if(last>=0&&T<5.6&&Math.floor(T*2.4)%2===0){const [t,st]=DIALOGUE[last],n=Math.floor(clamp((T-st)*CPS,0,t.length)),w=ctx.measureText(t.slice(0,n)).width;
+  ctx.fillStyle='#d9a441';ctx.fillRect(lx(t)+w+fs*.1,y0+last*lh-fs*.45,fs*.5,fs*.95);}
+ ctx.restore();
+}
+function drawWindowGlow(T){
+ if(T<17.0)return;const k=clamp(seg(T,19.4,22.0));if(k<=0)return;
+ ctx.save();ctx.globalCompositeOperation='lighter';
+ const pul=.75+.25*Math.sin(T*3.2),g=ctx.createRadialGradient(WIN[0],WIN[1],0,WIN[0],WIN[1],60);
+ g.addColorStop(0,`rgba(255,190,110,${.55*k*pul})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(WIN[0]-60,WIN[1]-60,120,120);ctx.restore();
 }
 function drawStreet(T,cam){
  const [cx,cy,z]=cam, L=cx-VW/2/z;
@@ -377,11 +399,13 @@ function drawStreet(T,cam){
  const sx=(L*.5)%540;
  for(let k=-1;k<=Math.ceil(VW/z/540)+1;k++)ctx.drawImage(FAR,L-sx+k*540,0);
  ctx.drawImage(NEAR,0,0);
+ drawPanel(T,z);
  // car with headlights, drives along the road
  const t=T-1.2; if(t>0&&t<5.5){const x=-130+t/5.5*1380;ctx.drawImage(CAR,Math.round(x),589-48);
   ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x+118,555,0,x+118,555,120);g.addColorStop(0,'rgba(255,240,200,.45)');g.addColorStop(1,'rgba(255,240,200,0)');ctx.fillStyle=g;ctx.fillRect(x-20,440,300,200);ctx.restore();}
  // steam from the manholes
  for(const mx of [190,520,880])for(let i=0;i<14;i++){const age=(T*.5+i/14)%1;const x=mx+Math.sin(age*5+i)*10*age,y=584-age*95;ctx.fillStyle=`rgba(190,200,230,${(1-age)*.1})`;const sz=8+age*26;ctx.fillRect(x-sz/2,y-sz/2,sz,sz*.8);}
+ drawWindowGlow(T);
  // flickering ROOMS sign glow
  const f=.55+.45*Math.sin(T*17)*Math.sin(T*2.3)>0?1:.4; ctx.save();ctx.globalCompositeOperation='lighter';
  const g=ctx.createRadialGradient(383,132,0,383,132,130);g.addColorStop(0,`rgba(60,230,255,${.28*f})`);g.addColorStop(1,'rgba(60,230,255,0)');ctx.fillStyle=g;ctx.fillRect(250,0,270,270);ctx.restore();
@@ -450,7 +474,7 @@ function drawOffice(T,sh,cam){
  drawLights(T);
  drawRingWaves(T);
  // cigarette ember + lighter flame (additive, after the lighting)
- if(T>=33.8){
+ if(false){
   const f=T>=39.9?12:smokeFrame(T);ctx.save();ctx.globalCompositeOperation='lighter';
   const lit=T>=35.2;
   if(f===11&&T>=34.7&&T<35.7){const p=spritePt(a,23,22);const fl=.7+.3*Math.sin(T*40);
@@ -467,13 +491,18 @@ function render(T){
  const sh=SHOTS.find(s=>T>=s.a&&T<s.b)||SHOTS[SHOTS.length-1], t=T-sh.a;
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,VW,VH);
  ctx.imageSmoothingEnabled=false;
- let [cx,cy,z,roll]=camAt(sh,T);
- if(PORT){ // tall frame: tighter zoom, same subject, keep the picture inside the set
+ const B=BASEZ(), cam0=sh.rel?{...sh,cam:sh.cam.map(r=>[r[0],r[1]==='L'?VW/2/B:r[1],r[2],r[3],0])}:sh;
+ let [cx,cy,z,roll]=camAt(cam0,T);
+ if(sh.rel){
+  z*=B;const W=sh.sc==='street'?1080:1440,hh=VH/2/z;
+  cx=clamp(cx,VW/2/z,W-VW/2/z);
+  if(sh.sc==='office')cy=clamp(cy,hh-40,600-hh+40);else cy=Math.min(cy,600-hh);
+ }else if(PORT){ // tall frame: tighter zoom, same subject, keep the picture inside the set
   z=Math.max(z*(sh.kz||.45),sh.sc==='street'?1.9:1.9);roll*=.5;
   const hh=VH/2/z; if(sh.sc==='office'){cy=clamp(cy,hh-40,600-hh+40);cx=clamp(cx,VW/2/z-20,1440-VW/2/z+20);}else cy=Math.min(cy,600-hh);
  }
  // handheld sway + a tiny shake on the lamp click
- const hh=sh.n.startsWith('Close')?.12:.3;
+ const hh=sh.rel?.12:.3;
  cx+=Math.sin(T*1.3)*hh/z*2;cy+=Math.cos(T*1.7)*hh/z*2;
  if(sh.n==='Insert: desk lamp'&&T>LAMP_T&&T<LAMP_T+.3){cx+=(Math.random()-.5)*3;cy+=(Math.random()-.5)*3;}
  // whip pan between window and clock
@@ -502,17 +531,17 @@ function render(T){
  ctx.fillStyle='rgba(0,0,0,.12)';for(let y=0;y<VH;y+=4)ctx.fillRect(0,y,VW,1);
  // fades: in, dip to black between establishing/window, out
  let fade=0;
- fade=Math.max(fade,1-seg(T,0,1.6));
- if(T>5.9&&T<7.1)fade=Math.max(fade,1-Math.abs(T-6.5)/.6);   // dip-to-black dissolve
- if(T>=48)fade=Math.max(fade,seg(T,48.2,50.4));
+ fade=Math.max(fade,1-seg(T,0,.6));
+ if(T>23.8&&T<25.0)fade=Math.max(fade,1-Math.abs(T-24.4)/.6);   // dip to black for the cut to the office
+ if(T>=36.6)fade=Math.max(fade,seg(T,36.8,37.95));
   if(fade>0){ctx.fillStyle=`rgba(0,0,0,${clamp(fade)})`;ctx.fillRect(0,0,VW,VH);}
  // letterbox pulse on cuts: tiny white flash on lamp switch
  const L=lampState(T); if(T>LAMP_T&&T<LAMP_T+.15){ctx.fillStyle='rgba(255,220,160,.12)';ctx.fillRect(0,0,VW,VH);}
  // DOM overlays
  let sub='';for(const [a,b,tx] of SUBS)if(T>=a&&T<b){sub=tx;}
  $('sub').textContent=sub;$('sub').style.opacity=sub?1:0;
- $('cap').textContent=(sh.cap&&t>1.2&&t<5.5)?sh.cap:'';
- $('title').style.opacity=clamp(seg(T,45.6,47.2)*(1-seg(T,49.4,50.1)));
+ $('cap').textContent=(sh.cap&&t>(sh.capT||[1.2,5.5])[0]&&t<(sh.capT||[1.2,5.5])[1])?sh.cap:'';
+ $('title').style.opacity=0;
  const ai=SEGS.findIndex(x=>Tg>=x.g0&&Tg<x.g1);document.querySelectorAll('#tl span').forEach((e,i)=>e.classList.toggle('on',i===ai));
 }
 
@@ -529,18 +558,9 @@ function audioInit(){
 function click(freq,len,vol,type='square'){if(!AC||muted)return;const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+len);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+len);}
 function audioTick(T,prev){
  if(!AC)return;
- const indoor=T>=7;rainG.gain.value=muted?0:(indoor?.05:.16)*clamp(1-seg(T,62,64));
- const cross=t=>prev<t&&T>=t&&T-prev<.5;
- if(T>=11&&T<14&&Math.floor(T*2)!==lastTick){lastTick=Math.floor(T*2);click(lastTick%2?1500:1100,.03,.18);}
- if(cross(LAMP_T)){click(260,.05,.35);setTimeout(()=>click(1900,.02,.2),70);}
- if(cross(34.8)){click(2200,.03,.2);setTimeout(()=>click(2600,.04,.2),90);}
- for(let t=22.9;t<27.3;t+=.62)if(cross(t))click(95,.08,.25,'triangle');
- if(cross(30.0))click(140,.5,.12,'sawtooth');
- if(cross(16.4))click(110,.6,.1,'sawtooth');
- // rotary phone bell: a fast two-tone rattle in bursts until he picks up
- if(T>=T_RING&&T<T_PICK&&((T-T_RING)%2.6)<1.0){const st=Math.floor(T*28);if(st!==lastEv.ring){lastEv.ring=st;click(st%2?1250:1050,.035,.16,'triangle');}}
+ rainG.gain.value=muted?0:(T<24.4?.16:.05)*clamp(1-seg(T,36.8,38));
+ if(T<5.6&&typedAll(T)>typedAll(prev))click(1700+Math.random()*500,.012,.07);
 }
-
 /* ---------- player ---------- */
 let T=0,playing=false,speed=1,lastTs=0;
 function fmt(s){s=Math.floor(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
