@@ -379,6 +379,17 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     // ---------------------------------------------------------------- update
     private fun update(dt: Float) {
         time += dt
+        DebugVars.roomRequest?.let { id ->
+            DebugVars.roomRequest = null
+            roomOrNull(id)?.let { to ->
+                room = to
+                offX = to.door.exactCenterX(); offTarget = offX
+                camX = (offX - viewW / 2f).coerceIn(0f, max(0f, (officeW - viewW).toFloat()))
+                facingRight = true; moving = false
+                doorState = DoorState.OFFICE; doorT = 0f
+                onLocation?.let { cb -> main.post { cb(to.id) } }
+            }
+        }
         updateDetective(dt)
         updateSmoke(dt)
         if (inOffice) {

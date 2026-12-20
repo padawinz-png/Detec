@@ -29,7 +29,6 @@ object DebugMenu {
             vars.removeAllViews()
             for ((group, list) in DebugVars.vars.groupBy { it.group }) {
                 if (group == "Updates") continue
-                vars.addView(Noir.section(a, group))
                 val card = Noir.card(a)
                 for (v in list) card.addView(when (v) {
                     is DebugVars.BoolVar -> Noir.toggle(a, v.label, v.value) { v.value = it }
@@ -40,40 +39,34 @@ object DebugMenu {
                             { p -> "%.${decimals}f".format(v.min + p * v.step) }) { p -> v.value = v.min + p * v.step }
                     }
                 })
-                vars.addView(card)
+                vars.addView(Noir.collapsible(a, group, card))
             }
         }
         buildVars()
         body.addView(vars)
 
         // ---------- actions ----------
-        body.addView(Noir.section(a, "Actions"))
-        body.addView(Noir.card(a).apply {
+        body.addView(Noir.collapsible(a, "Actions", Noir.card(a).apply {
             addView(Noir.button(a, "Light a cigarette", Noir.CYAN) {
                 DebugVars.smokeRequest = true
                 win.close()
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        })
-
-        body.addView(Noir.card(a).apply {
-            addView(Noir.button(a, "Room cameras", Noir.CYAN) { RoomCameraWindow.show(a) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        })
+            addView(Noir.button(a, "Room cameras", Noir.CYAN) { RoomCameraWindow.show(a) { win.close() } },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dpi(8) })
+        }))
 
         // ---------- the case ----------
         StoryDebug.ui?.let { ui ->
-            body.addView(Noir.section(a, "Case"))
-            body.addView(Noir.card(a).apply {
+            body.addView(Noir.collapsible(a, "Case", Noir.card(a).apply {
                 val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = a.dpi(8) } }
                 addView(Noir.button(a, "Restart this case", Noir.PINK) { win.close(); ui.debugRestart() }, lp())
                 addView(Noir.button(a, "Give every clue except the final photo", Noir.CYAN) { win.close(); ui.debugGrant(false) }, lp())
                 addView(Noir.button(a, "Give every clue and open the final call", Noir.CYAN) { win.close(); ui.debugGrant(true) }, lp())
                 addView(Noir.button(a, "Wipe all case progress", Noir.MUTED) { win.close(); ui.debugWipe() }, lp())
-            })
+            }))
         }
 
         // ---------- updates ----------
-        body.addView(Noir.section(a, "Updates"))
         val upd = Noir.card(a)
         upd.addView(Noir.toggle(a, DebugVars.autoUpdateCheck.label, DebugVars.autoUpdateCheck.value) { DebugVars.autoUpdateCheck.value = it })
         val status = Noir.text(a, "Installed: build ${BuildConfig.VERSION_CODE}", 14f, Noir.MUTED).apply {
@@ -100,17 +93,16 @@ object DebugMenu {
         upd.addView(token, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = a.dpi(10)
         })
-        body.addView(upd)
+        body.addView(Noir.collapsible(a, "Updates", upd))
 
         // ---------- device ----------
-        body.addView(Noir.section(a, "Device"))
-        body.addView(Noir.card(a).apply {
+        body.addView(Noir.collapsible(a, "Device", Noir.card(a).apply {
             addView(TextView(a).apply {
                 textSize = 13f; setTextColor(Noir.MUTED)
                 text = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
                     "Screen ${a.resources.displayMetrics.widthPixels}×${a.resources.displayMetrics.heightPixels}"
             })
-        })
+        }))
 
         win.addFooterButton(Noir.button(a, "Reset all", Noir.MUTED) { DebugVars.resetAll(); buildVars() })
         win.addFooterButton(Noir.button(a, "Done", Noir.CYAN, filled = true) { win.close() })
