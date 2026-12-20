@@ -25,8 +25,8 @@ canvas{width:100%;height:100%;display:block;image-rendering:pixelated;background
 button,select{background:#1a1322;color:#e8dcc0;border:1px solid #3a2a4a;border-radius:6px;padding:6px 10px;font:inherit}
 button:active{background:#2a1d38}
 #seek{flex:1;min-width:140px;accent-color:#ff3d8b}
-#tl{position:relative;height:18px;margin-top:6px}
-#tl span{position:absolute;top:0;height:100%;border-left:1px solid #5a3b6d;font-size:10px;color:#8a7a99;white-space:nowrap;padding-left:3px;overflow:hidden;box-sizing:border-box;cursor:pointer}
+#tl{position:relative;height:34px;margin-top:6px}
+#tl span{position:absolute;top:0;height:100%;line-height:18px;border-left:1px solid #5a3b6d;font-size:10px;color:#8a7a99;white-space:nowrap;padding-left:3px;overflow:hidden;box-sizing:border-box;cursor:pointer}
 #tl span:hover,#tl span.on{color:#ffd78a;background:#ffffff0d}
 </style></head><body>
 <div id="app">
@@ -42,7 +42,7 @@ button:active{background:#2a1d38}
    <input id="seek" type="range" min="0" max="1000" value="0">
    <span id="tm">0:00</span>
    <select id="spd"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
-   <button id="snd">🔇</button><button id="fs">⛶</button>
+   <select id="keep" title="Which take the rest of the film continues with"><option value="1">Story: take 1</option><option value="2">Story: take 2</option><option value="3">Story: take 3</option><option value="4">Story: take 4</option><option value="5">Story: take 5</option></select><button id="snd">🔇</button><button id="fs">⛶</button>
   </div>
   <div id="tl"></div>
  </div>
@@ -72,14 +72,22 @@ const SHOTS=[
  {n:'Insert: window',         a:7,   b:11,  sc:'office', cam:[[0,560,215,3.0,0],[4,690,245,3.4,0]], blur:[[0,5],[1.3,0],[3.2,0],[4,4]]},
  {n:'Insert: clock',          a:11,  b:14,  sc:'office', cam:[[0,780,166,6.2,1.5],[3,780,166,7.4,1.5]]},
  {n:'Wide: he sleeps (dutch)',a:14,  b:24,  sc:'office', kz:.7, cam:[[0,860,330,1.15,-4],[5,1000,355,1.7,-3],[10,1085,345,2.6,0]]},
- {n:'Low: boots',             a:24,  b:27.5,sc:'office', kz:.95, cam:[[0,1060,452,3.4,0],[3.5,985,458,3.4,0]]},
+ {n:'Low: boots',             a:24,  b:27.5,sc:'office', kz:.95, lin:1, cam:[[0,1060,452,3.4,0],[.8,1060,452,3.4,0],[3.5,846,458,3.4,0]]},
  {n:'Tracking shot',          a:27.5,b:31,  sc:'office', cam:[[0,900,340,1.9,0],[3.5,700,345,1.9,0]]},
  {n:'Insert: desk lamp',      a:31,  b:34.5,sc:'office', cam:[[0,500,355,4.6,0],[3.5,525,352,4.2,0]], blur:[[0,0]]},
  {n:'Dolly out: he sits',     a:34.5,b:42,  sc:'office', cam:[[0,690,350,2.4,2],[7.5,650,350,1.55,0]]},
  {n:'Close-up: the smoke',    a:42,  b:54,  sc:'office', kz:.8, cam:[[0,640,334,3.7,0],[12,646,328,5.2,0]], blur:[[0,0]], bgblur:[[0,0],[12,2.6]]},
  {n:'Pull back',              a:54,  b:64,  sc:'office', cam:[[0,646,326,5.0,0],[10,720,300,0.84,-1]]},
 ];
-const TOTAL=64;
+/* Scene 4 (the get-up) is shot as five takes in a row. Global time T runs through all of them;
+   local time (what the shots and actor use) repeats 14→24.6 for each take, then carries on. */
+const NT=5, TL=10.6, T4=14, TAKES_END=T4+NT*TL, REST_SHIFT=TAKES_END-24;
+const TOTAL=64+REST_SHIFT;
+function mapT(g){
+ if(g<T4)return {T:g,take:0};
+ if(g<TAKES_END){const k=Math.floor((g-T4)/TL);return {T:T4+(g-T4-k*TL),take:k+1};}
+ return {T:g-REST_SHIFT,take:0};
+}
 const SUBS=[
  [1.0,5.8,"Six forty-seven. The rain hadn't let up since Tuesday."],
  [8.0,10.8,"Neither had the debts."],
@@ -90,11 +98,18 @@ const SUBS=[
  [55.0,60.0,"I just get paid to find out what."],
 ];
 
+const TAKE_NAMES=['Prop and push','Hat and headache','Hands behind, face in hands','Stretch and yawn','Hungover cough'];
+const SEGS=[];
+SHOTS.forEach((sh,i)=>{
+ if(i===3){for(let k=0;k<NT;k++)SEGS.push({g0:T4+k*TL,g1:T4+(k+1)*TL,label:'4.'+(k+1)+' '+TAKE_NAMES[k]});}
+ else if(i<3)SEGS.push({g0:sh.a,g1:sh.b,label:(i+1)+'. '+sh.n});
+ else SEGS.push({g0:sh.a+REST_SHIFT,g1:sh.b+REST_SHIFT,label:(i+1)+'. '+sh.n});
+});
 function camAt(sh,T){
  const t=T-sh.a,k=sh.cam;
  if(t<=k[0][0])return k[0].slice(1);
  for(let i=0;i<k.length-1;i++){
-  if(t<=k[i+1][0]){const u=ease(seg(t,k[i][0],k[i+1][0]));return [1,2,3,4].map(j=>lerp(k[i][j],k[i+1][j],u));}
+  if(t<=k[i+1][0]){const u=sh.lin?seg(t,k[i][0],k[i+1][0]):ease(seg(t,k[i][0],k[i+1][0]));return [1,2,3,4].map(j=>lerp(k[i][j],k[i+1][j],u));}
  }
  return k[k.length-1].slice(1);
 }
@@ -109,62 +124,78 @@ const DEG=Math.PI/180, SEAT_HIP=[1076,398], SOFA_HIP=[1050,392], STAND_HIP=[1060
 const WALK_X0=1060, WALK_V=80, T_WALK=24.8, DESK_R=700, T_SIT0=35.0;
 const SEAT_X=660, FLOOR=465;
 function rot2(x,y,th){const c=Math.cos(th),s=Math.sin(th);return [x*c-y*s, x*s+y*c];}
-/* Getting up from the couch is a little puppet: upper body and legs rotate separately around the hips,
-   two arms push, prop, rub the face and press on the knees. */
+/* Getting up from the couch is a puppet: upper body and legs rotate separately around the hips, and two
+   arms follow keyframed targets. Five takes share the timing but choreograph torso and arms differently. */
+// arm keyframes [time, target]; R = screen right (sd +1), L = screen left (sd -1)
+const ARMS=[
+ null,
+ {R:[[17.6,'rest'],[18.5,'plant'],[20.6,'plant'],[20.9,'knee'],[21.5,'knee'],[21.9,'face'],[22.7,'face'],[23.1,'knee'],[23.9,'knee'],[24.7,'side']],
+  L:[[17.6,'rest'],[18.6,'plant'],[20.1,'plant'],[20.7,'knee'],[24.0,'knee'],[24.7,'side']]},
+ {R:[[17.6,'rest'],[17.9,'hat'],[18.7,'hat'],[19.4,'temple'],[22.9,'temple'],[23.4,'knee'],[24.0,'knee'],[24.7,'side']],
+  L:[[17.6,'rest'],[18.5,'plant'],[20.2,'plant'],[20.8,'knee'],[24.0,'knee'],[24.7,'side']]},
+ {R:[[17.6,'rest'],[18.5,'plant'],[19.9,'behind'],[21.6,'behind'],[22.1,'face'],[23.2,'face'],[23.6,'knee'],[24.0,'knee'],[24.7,'side']],
+  L:[[17.6,'rest'],[18.6,'plant'],[19.9,'behind'],[21.6,'behind'],[22.1,'face'],[23.2,'face'],[23.6,'knee'],[24.0,'knee'],[24.7,'side']]},
+ {R:[[17.6,'rest'],[18.5,'plant'],[20.1,'plant'],[20.9,'overhead'],[22.0,'overhead'],[22.7,'knee'],[24.0,'knee'],[24.7,'side']],
+  L:[[17.6,'rest'],[18.6,'plant'],[20.1,'plant'],[20.9,'overhead'],[22.0,'overhead'],[22.7,'knee'],[24.0,'knee'],[24.7,'side']]},
+ {R:[[17.6,'rest'],[18.5,'plant'],[20.0,'plant'],[20.6,'chest'],[23.0,'chest'],[23.5,'knee'],[24.0,'knee'],[24.7,'side']],
+  L:[[17.6,'rest'],[18.6,'plant'],[20.0,'knee'],[20.6,'temple'],[22.9,'temple'],[23.4,'knee'],[24.0,'knee'],[24.7,'side']]},
+];
+const HAND_POSE={rest:'relax',side:'relax',plant:'flat',knee:'flat',behind:'flat',face:'open',temple:'open',overhead:'open',chest:'fist',hat:'pinch'};
+function torsoMod(T,V){
+ const w=(a,b,c,d)=>seg(T,a,b)*(1-seg(T,c,d));
+ if(V===2)return -7*DEG*w(19.4,20.2,23.0,23.6);
+ if(V===3)return 13*DEG*w(20.2,20.8,21.6,22.0)-26*DEG*w(21.8,22.4,23.2,23.5);
+ if(V===4)return 7*DEG*w(20.7,21.1,21.9,22.4);
+ if(V===5){let c=0;for(const [a,b] of [[21.3,21.9],[22.5,23.0]])if(T>a&&T<b)c=Math.sin(T*26)*.035*Math.sin(seg(T,a,b)*Math.PI);
+  return -16*DEG*w(20.2,20.8,23.2,23.6)+c;}
+ return 0;
+}
 function sofaPose(T){
- const p={mode:'sofa',f:0};
+ const V=CURV;
+ const p={mode:'sofa',f:0,V};
  const e1=ease(seg(T,18.0,18.9)), e2=ease(seg(T,18.9,19.9)), e3=ease(seg(T,19.9,20.6)), e5=ease(seg(T,23.4,24.6));
  const br=Math.sin(T*1.15)*.5+.5;
  let thU=90*DEG, thL=90*DEG, sl=1;
- // lying → propped on an elbow → sitting up (legs swing off the front of the couch)
  thU=lerp(thU,58*DEG,e1); thU=lerp(thU,12*DEG,e2); thU=lerp(thU,-8*DEG,e3);
  thL=lerp(thL,22*DEG,e2); thL=lerp(thL,5*DEG,e3); sl=lerp(1,.9,e2);
  if(T<18)thU+=(br-.5)*.025;
- // heavy breathing: three slow gulps, shoulders and head heave
- const bt=seg(T,20.6,23.4), heave=Math.sin(clamp(bt*3,0,3)*Math.PI*2-Math.PI/2)*.5+.5; // 3 cycles
- const breathing=(T>=20.6&&T<23.4)?heave*Math.sin(Math.min(bt,1-bt)*Math.PI*6>0?1:0)*1:0;
+ // heavy breathing: three slow gulps, chest rises and the head tips back on the in-breath
+ const gain=(V===4?1.5:1)*(V===5?.8:1);
  const hv=(T>=20.6&&T<23.6)?(Math.sin((T-20.6)*Math.PI*2/0.95-Math.PI/2)*.5+.5)*clamp(seg(T,20.6,21.0))*(1-seg(T,23.0,23.6)):0;
- thU+= -hv*5*DEG;                       // chest rises, head tips back on the in-breath
- // standing up: lean forward, push, rise
+ thU+=-hv*5*DEG*gain+torsoMod(T,V);
  let lean=Math.sin(Math.min(1,e5*1.6)*Math.PI)*-14*DEG; if(e5>=.62)lean*=1-seg(e5,.62,1);
  thU=lerp(thU,0,e5)+lean; thL=lerp(thL,0,e5); sl=lerp(sl,1,e5);
  const hx=lerp(lerp(SOFA_HIP[0],SEAT_HIP[0],e2),STAND_HIP[0],e5);
  const hyBase=lerp(SOFA_HIP[1],SEAT_HIP[1],e2)-(T<18?br*1.2:0);
- const hy=lerp(hyBase,STAND_HIP[1],e5)-Math.sin(e5*Math.PI)*8-hv*2.2;
+ const hy=lerp(hyBase,STAND_HIP[1],e5)-Math.sin(e5*Math.PI)*8-hv*2.2*gain;
  p.hx=hx;p.hy=hy;p.thU=thU;p.thL=thL;p.sl=sl;p.s=lerp(2.3,S,ease(seg(T,18.0,19.9)));
- p.f=(T>20.6&&T<23.4)?0:(T>=23.4?0:0);
- // arms
- const s=p.s, sh=(sd)=>{const o=rot2(sd*11*s,-23*s,thU);return [hx+o[0],hy+o[1]]};
- const head=(()=>{const o=rot2(0,-40*s,thU);return [hx+o[0],hy+o[1]]})();
- const knee=(sd)=>{const o=rot2(sd*26*s*.9,26*s*sl,thL);return [hx+o[0],hy+o[1]-4]};
- const rub=Math.sin(T*7)*3;
+ const s=p.s, up=(x,y)=>{const o=rot2(x*s,y*s,thU);return [hx+o[0],hy+o[1]]};
+ const kn=(sd)=>{const o=rot2(sd*24*s*.9,26*s*sl,thL);return [hx+o[0],hy+o[1]-4]};
+ const P=(name,sd)=>{
+  switch(name){
+   case 'rest':return up(sd*13,-6);
+   case 'chest':return up(-sd*4,-17);
+   case 'face':return up(sd*2,-25);
+   case 'temple':return up(sd*9,-29);
+   case 'hat':return up(sd*14,-34);
+   case 'overhead':return up(sd*13,-58);
+   case 'behind':return [hx+sd*40,hy+4];
+   case 'plant':return sd>0?[1098,398]:[1022,398];
+   case 'knee':return kn(sd);
+   case 'side':return [hx+sd*32,hy+38];
+  }
+ };
  const arms=[];
- if(T>=17.6&&T<24.7){
-  // arm 1 (screen right): rests, props on the cushion, rubs the face, presses the knee, hangs
-  let t1;
-  const rest1=[hx+16*s*Math.cos(thU)*.3+6, hy-8*s*.3], plant1=[1104,397], plant2=[1016,397];
-  if(T<18.9)t1=lerpP(rest1,plant1,e1);
-  else if(T<20.6)t1=plant1;
-  else if(T<20.8+0)t1=lerpP(plant1,knee(1),ease(seg(T,20.6,20.8)));
-  else t1=knee(1);
-  // arm 1 goes up to rub the face around 21.5–22.5
-  const rb=seg(T,21.5,21.9)*(1-seg(T,22.7,23.1));
-  t1=lerpP(t1,[head[0]+3+rub*.5,head[1]+14+rub*.3],ease(rb));
-  const press=seg(T,23.4,24.0)*(1-seg(T,24.3,24.7));
-  t1=lerpP(t1,knee(1),press*0);
-  const dropArm=seg(T,24.1,24.7);
-  t1=lerpP(t1,[hx+30,hy+40],ease(dropArm));
-  arms.push({sh:sh(1),hand:t1,bend:1});
-  // arm 2 (screen left)
-  let t2;
-  const rest2=[hx-14,hy-6];
-  if(T<18.9)t2=lerpP(rest2,[plant2[0],plant2[1]],e1*.0+ease(seg(T,18.3,18.9)));
-  else if(T<20.1)t2=plant2;
-  else t2=lerpP(plant2,knee(-1),ease(seg(T,20.1,20.7)));
-  const push=seg(T,23.4,23.9)*(1-seg(T,24.3,24.7));
-  t2=lerpP(t2,knee(-1),push*0);
-  t2=lerpP(t2,[hx-30,hy+40],ease(seg(T,24.1,24.7)));
-  arms.push({sh:sh(-1),hand:t2,bend:-1});
+ if(T>=17.6&&T<24.8){
+  const KS=ARMS[V];
+  for(const [sd,keys] of [[1,KS.R],[-1,KS.L]]){
+   let i=0;while(i<keys.length-2&&T>=keys[i+1][0])i++;
+   const k0=keys[i],k1=keys[i+1],u=ease(seg(T,k0[0],k1[0]));
+   const hand=lerpP(P(k0[1],sd),P(k1[1],sd),u);
+   // little tremble while the hand is at the face
+   const nm=u>.5?k1[1]:k0[1]; if(nm==='face'||nm==='temple'){hand[0]+=Math.sin(T*7+sd)*1.6;hand[1]+=Math.cos(T*6)*1.2;}
+   arms.push({sh:up(sd*11,-23),hand,sd,pose:HAND_POSE[nm]||'relax',name:nm});
+  }
  }
  p.arms=arms;
  return p;
@@ -207,19 +238,57 @@ function spritePt(a,sx,sy){ // sprite px → world (seated at desk)
 }
 
 /* ---------- drawing ---------- */
-let BGBLUR=0,O,D,NEAR,FAR,CAR,light,lctx,grain;
-const COAT='#3e3328',COATD='#1e1812',SKIN='#a37a5e';
-function drawArm(sh,hand,bend,s){
- // two-bone arm: shoulder → elbow → hand, elbow bends away from the body
- const L=30*s/2.75*1.0, dx=hand[0]-sh[0], dy=hand[1]-sh[1]; let d=Math.hypot(dx,dy);
- const reach=Math.min(d,2*L-.5); const ux=dx/(d||1), uy=dy/(d||1);
+let CURV=1,KEEP=1,BGBLUR=0,O,D,NEAR,FAR,CAR,light,lctx,grain;
+const PINK='rgb(187,65,133)',TEAL='rgb(79,159,169)';
+const SL=['rgb(62,51,40)','rgb(37,30,24)','rgb(84,70,56)'];   // sleeve: body, shade, highlight (the sprite's own coat colours)
+const SK=['rgb(163,117,95)','rgb(106,76,61)','rgb(81,58,47)']; // skin: body, shade, deep shade
+function limb(a,b,w,col,dx){ // rotated rectangle between two points
+ const ang=Math.atan2(b[1]-a[1],b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ ctx.save();ctx.translate(a[0]+dx,a[1]);ctx.rotate(ang);ctx.fillStyle=col;ctx.fillRect(-w*.45,-w/2,len+w*.9,w);ctx.restore();
+}
+function handShape(pt,ang,pose,dx,flat){ // flat: single colour for the neon fringe layers
+ ctx.save();ctx.translate(pt[0]+dx,pt[1]);ctx.rotate(ang);
+ const c=(i,col)=>flat||col, pw=pose==='fist'?10:9, ph=pose==='fist'?9:8;
+ ctx.fillStyle=flat||SK[0];ctx.fillRect(1,-ph/2,pw,ph);                     // palm / back of hand
+ if(pose==='fist'){ctx.fillRect(9,-5,3,10);}
+ else{const n=pose==='pinch'?2:4,sp=pose==='open'?1.6:.7;
+  for(let i=0;i<n;i++){const y=-ph/2+ (ph/(n))*i+ (pose==='pinch'?1:0);const l=pose==='relax'?5:(pose==='pinch'?5:7)-(i===0||i===3?1:0);
+   ctx.fillStyle=flat||SK[0];ctx.fillRect(pw,y+i*(sp-.6)-.3,l,ph/n-.7);}
+  ctx.fillStyle=flat||SK[0];ctx.save();ctx.rotate(pose==='open'?-.7:-.35);ctx.fillRect(1,-ph/2-4.5,6,3.4);ctx.restore(); // thumb
+ }
+ if(!flat){ // shading, finger gaps, knuckles, a wristwatch strap
+  ctx.fillStyle=SK[1];ctx.fillRect(1,ph/2-2,pw,2);
+  if(pose==='fist'){ctx.fillStyle=SK[2];for(let i=0;i<3;i++)ctx.fillRect(9,-3+i*3,1,1);ctx.fillStyle='rgba(255,220,190,.35)';ctx.fillRect(9,-4,2,1);}
+  else{ctx.fillStyle=SK[2];const n=pose==='pinch'?2:4;for(let i=1;i<n;i++)ctx.fillRect(pw+1,-ph/2+(ph/n)*i-.6,5,.8);}
+  ctx.fillStyle='rgba(255,220,190,.3)';ctx.fillRect(2,-ph/2,pw-3,1);
+ }
+ ctx.restore();
+}
+function drawArm(A,s){
+ // two-bone arm shoulder → elbow → hand. Neon fringe (pink left, teal right) first, then sleeve and hand.
+ const sh=A.sh,hand=A.hand,sd=A.sd,L=10*s;
+ const dx=hand[0]-sh[0],dy=hand[1]-sh[1],d=Math.hypot(dx,dy)||1,reach=Math.min(d,2*L-.5),ux=dx/d,uy=dy/d;
  const h=Math.sqrt(Math.max(0,L*L-(reach/2)**2));
- const ex=sh[0]+ux*reach/2 - uy*h*bend*-1, ey=sh[1]+uy*reach/2 + ux*h*bend*-1;
- const hx=sh[0]+ux*reach, hy=sh[1]+uy*reach;
- ctx.lineCap='square';ctx.lineJoin='miter';
- for(const [w,c] of [[15,COATD],[11,COAT]]){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(sh[0],sh[1]);ctx.lineTo(ex,ey);ctx.lineTo(hx,hy);ctx.stroke();}
- ctx.fillStyle=SKIN;ctx.fillRect(Math.round(hx)-5,Math.round(hy)-5,10,10);
- ctx.fillStyle='#6b5040';ctx.fillRect(Math.round(hx)-5,Math.round(hy)+3,10,2);
+ const ex=sh[0]+ux*reach/2+uy*h*sd*.9, ey=sh[1]+uy*reach/2-ux*h*sd*.9; // elbow bends out and down
+ const hx=sh[0]+ux*reach, hy=sh[1]+uy*reach, fa=Math.atan2(hy-ey,hx-ex);
+ const wr=[hx-Math.cos(fa)*3,hy-Math.sin(fa)*3];
+ const wU=13,wF=11;
+ for(const [dxn,col] of [[-2.6,PINK],[2.6,TEAL]]){
+  limb(sh,[ex,ey],wU,col,dxn);limb([ex,ey],wr,wF,col,dxn);handShape([hx,hy],fa,A.pose,dxn,col);
+ }
+ // sleeve: body colour, shade on the underside, highlight on top, crease at the elbow
+ limb(sh,[ex,ey],wU,SL[0],0);limb([ex,ey],wr,wF,SL[0],0);
+ for(const [a,b,w] of [[sh,[ex,ey],wU],[[ex,ey],wr,wF]]){
+  const ang=Math.atan2(b[1]-a[1],b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  ctx.save();ctx.translate(a[0],a[1]);ctx.rotate(ang);
+  ctx.fillStyle=SL[1];ctx.fillRect(-w*.45,w*.18,len+w*.9,w*.32);   // underside shade
+  ctx.fillStyle=SL[2];ctx.fillRect(-w*.45,-w/2,len+w*.9,1.3);      // top highlight
+  ctx.restore();
+ }
+ ctx.save();ctx.translate(ex,ey);ctx.rotate(Math.atan2(hy-sh[1],hx-sh[0]));ctx.fillStyle=SL[1];ctx.fillRect(-1,-wU/2,2,wU);ctx.fillRect(-5,-wU/2+2,2,wU-5);ctx.restore(); // elbow creases
+ // shirt cuff at the wrist, then the hand
+ ctx.save();ctx.translate(wr[0]-Math.cos(fa)*1,wr[1]-Math.sin(fa)*1);ctx.rotate(fa);ctx.fillStyle='rgb(182,172,156)';ctx.fillRect(-1,-wF/2+1,4,wF-2);ctx.fillStyle='rgb(120,112,100)';ctx.fillRect(-1,wF/2-3,4,2);ctx.restore();
+ handShape([hx,hy],fa,A.pose,0,null);
 }
 function drawSofaPuppet(p){
  const s=p.s;
@@ -229,7 +298,7 @@ function drawSofaPuppet(p){
  upper(); if(lyingLegs)lower();
  ctx.drawImage(O,980,402,215,40,980,402,215,40);        // couch front covers him while he lies on it
  if(!lyingLegs)lower();                                  // legs come out in front of the couch
- for(const ar of p.arms)drawArm(ar.sh,ar.hand,ar.bend,s);
+ for(const ar of p.arms)drawArm(ar,s);
 }
 function drawSeated(a){
  // upper body behind the desk; the desk's front panel hides thighs, shins and boots show under it
@@ -361,8 +430,8 @@ function drawOffice(T,sh,cam){
  }
 }
 function render(T){
- T=clamp(T,0,TOTAL-.001);
- const sh=SHOTS.find(s=>T>=s.a&&T<s.b)||SHOTS[SHOTS.length-1], t=T-sh.a;
+ const Tg=clamp(T,0,TOTAL-.001),m=mapT(Tg);T=m.T;CURV=m.take||KEEP;
+ const sh=m.take?SHOTS[3]:(SHOTS.find(s=>T>=s.a&&T<s.b)||SHOTS[SHOTS.length-1]), t=T-sh.a;
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,VW,VH);
  ctx.imageSmoothingEnabled=false;
  let [cx,cy,z,roll]=camAt(sh,T);
@@ -404,15 +473,16 @@ function render(T){
  if(T>6.2&&T<7.5)fade=Math.max(fade,1-Math.abs(T-6.85)/.65*1);   // dip-to-black dissolve
  if(T>6.2&&T<7.5)fade=Math.max(fade,0);
  if(T>=60.5)fade=Math.max(fade,seg(T,61.0,63.6));
+ if(m.take){const lt=T-T4; fade=Math.max(fade,1-seg(lt,0,.35),seg(lt,TL-.45,TL-.05));}   // dip to black between takes
  if(fade>0){ctx.fillStyle=`rgba(0,0,0,${clamp(fade)})`;ctx.fillRect(0,0,VW,VH);}
  // letterbox pulse on cuts: tiny white flash on lamp switch
  const L=lampState(T); if(T>32.8&&T<32.95){ctx.fillStyle='rgba(255,220,160,.12)';ctx.fillRect(0,0,VW,VH);}
  // DOM overlays
  let sub='';for(const [a,b,tx] of SUBS)if(T>=a&&T<b){sub=tx;}
  $('sub').textContent=sub;$('sub').style.opacity=sub?1:0;
- $('cap').textContent=(sh.cap&&t>1.2&&t<6)?sh.cap:'';
+ $('cap').textContent=m.take?(T-T4<3?'SCENE 4.'+m.take+' · '+TAKE_NAMES[m.take-1].toUpperCase():''):((sh.cap&&t>1.2&&t<6)?sh.cap:'');
  $('title').style.opacity=clamp(seg(T,60.4,62.0)*(1-seg(T,63.2,63.9)));
- document.querySelectorAll('#tl span').forEach((e,i)=>e.classList.toggle('on',SHOTS[i]===sh));
+ const ai=SEGS.findIndex(x=>Tg>=x.g0&&Tg<x.g1);document.querySelectorAll('#tl span').forEach((e,i)=>e.classList.toggle('on',i===ai));
 }
 
 /* ---------- audio ---------- */
@@ -443,7 +513,7 @@ let T=0,playing=false,speed=1,lastTs=0;
 function fmt(s){s=Math.floor(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function frame(ts){
  const dt=Math.min(.1,(ts-lastTs)/1000);lastTs=ts;
- if(playing){const p=T;T+=dt*speed;if(T>=TOTAL){T=TOTAL-.001;playing=false;$('pp').textContent='▶';}audioTick(T,p);}
+ if(playing){const p=T;T+=dt*speed;if(T>=TOTAL){T=TOTAL-.001;playing=false;$('pp').textContent='▶';}{const a=mapT(p),b=mapT(T);if(a.take===b.take)audioTick(b.T,a.T);}}
  render(T);$('seek').value=Math.round(T/TOTAL*1000);$('tm').textContent=fmt(T)+' / '+fmt(TOTAL);
  requestAnimationFrame(frame);
 }
@@ -454,7 +524,7 @@ async function start(){
  light=document.createElement('canvas');light.width=1440;light.height=600;lctx=light.getContext('2d');
  grain=document.createElement('canvas');grain.width=grain.height=256;const g=grain.getContext('2d'),id=g.createImageData(256,256);
  for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=255;}g.putImageData(id,0,0);
- const tl=$('tl');SHOTS.forEach((s,i)=>{const e=document.createElement('span');e.style.left=s.a/TOTAL*100+'%';e.style.width=(s.b-s.a)/TOTAL*100+'%';e.textContent=(i+1)+'. '+s.n;e.title=s.n;e.onclick=()=>{T=s.a+.01;};tl.appendChild(e);});
+ const tl=$('tl');SEGS.forEach((x,i)=>{const e=document.createElement('span');e.style.left=x.g0/TOTAL*100+'%';e.style.width=(x.g1-x.g0)/TOTAL*100+'%';e.textContent=x.label;e.title=x.label;if(i%2)e.style.top='16px';e.style.height='16px';e.onclick=()=>{T=x.g0+.01;};tl.appendChild(e);});
  const q=new URLSearchParams(location.search);
  if(q.has('t')){T=+q.get('t');window.READY=true;}
  requestAnimationFrame(ts=>{lastTs=ts;frame(ts);});
@@ -464,6 +534,7 @@ $('big').onclick=()=>{$('big').style.display='none';T=0;audioInit();if(AC&&AC.st
 $('pp').onclick=()=>play(!playing);
 $('rs').onclick=()=>{T=0;play(true);};
 $('seek').oninput=e=>{T=e.target.value/1000*TOTAL;};
+$('keep').onchange=e=>{KEEP=+e.target.value;};
 $('spd').onchange=e=>{speed=+e.target.value;};
 $('snd').onclick=()=>{audioInit();if(AC.state==='suspended')AC.resume();muted=!muted;$('snd').textContent=muted?'🔇':'🔊';};
 $('fs').onclick=()=>{const el=document.documentElement;(document.fullscreenElement?document.exitFullscreen():el.requestFullscreen&&el.requestFullscreen());};
