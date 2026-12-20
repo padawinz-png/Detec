@@ -396,13 +396,30 @@ function drawSmoke(T,a){
  for(const [t0,t1,s] of []) em(t0,t1,18,3.8,s,mouth,1.2,22);
     // wisp off the cigarette
 }
-function drawPanel(T,z){
+function drawPanel(T,z,L0){
  if(T>10)return;
+ const cam0L=()=>L0;
  // black dialogue panel stacked above the street; the camera scrolls down off it
- // black panel that dissolves into the night sky over ~600px: smoothstep stops, then the skyline shows through
- const g=ctx.createLinearGradient(0,-620,0,40);
- for(let i=0;i<=12;i++){const u=i/12,e=u*u*(3-2*u);g.addColorStop(u,`rgba(0,0,0,${(1-e).toFixed(3)})`);}
- ctx.fillStyle='#000';ctx.fillRect(-1500,-3000,4000,2380);ctx.fillStyle=g;ctx.fillRect(-1500,-620,4000,660);
+ // the dialogue sits ON the night sky: the sky's own top row is stretched upward (same parallax and tiling as the
+ // skyline), then darkened toward the top with a long, eased ramp, so there is no seam where the camera scrolls down
+ if(!drawPanel.strip){const c1=document.createElement('canvas');c1.width=540;c1.height=1;const x1=c1.getContext('2d');
+  let src=FAR,h=12;const tmp=document.createElement('canvas');tmp.width=540;tmp.height=12;tmp.getContext('2d').drawImage(FAR,0,0,540,12,0,0,540,12);
+  src=tmp;let sc=tmp;for(const nh of [6,3,1]){const c=document.createElement('canvas');c.width=540;c.height=nh;const xc=c.getContext('2d');xc.imageSmoothingQuality='high';xc.drawImage(sc,0,0,540,sc.height,0,0,540,nh);sc=c;}
+  { // heavy wrapped horizontal blur so the sky is soft, with no vertical streaks
+   const xc=sc.getContext('2d'),id=xc.getImageData(0,0,540,1),d=id.data,N=540,R=46;
+   for(let pass=0;pass<3;pass++){const o=new Float32Array(N*4);
+    for(let ch=0;ch<3;ch++){let acc=0;for(let k=-R;k<=R;k++)acc+=d[(((k%N)+N)%N)*4+ch];
+     for(let x=0;x<N;x++){o[x*4+ch]=acc/(2*R+1);acc+=d[(((x+R+1)%N+N)%N)*4+ch]-d[(((x-R)%N+N)%N)*4+ch];}}
+    for(let x=0;x<N;x++){for(let ch=0;ch<3;ch++)d[x*4+ch]=o[x*4+ch];d[x*4+3]=255;}}
+   xc.putImageData(id,0,0);}
+  drawPanel.strip=sc;}
+ const sx2=(((cam0L())*.5)%540);
+ ctx.fillStyle='#000';ctx.fillRect(-1500,-3000,4000,2380);
+ for(let k=-1;k<=Math.ceil(VW/z/540)+1;k++)ctx.drawImage(drawPanel.strip,0,0,540,1,cam0L()-sx2+k*540,-620,540,620);
+ for(let j=0;j<12;j++){ctx.globalAlpha=1-(j+.5)/12;for(let k=-1;k<=Math.ceil(VW/z/540)+1;k++)ctx.drawImage(drawPanel.strip,0,0,540,1,cam0L()-sx2+k*540,j*6,540,6);}ctx.globalAlpha=1;   // feather the sky over the real clouds
+ const g=ctx.createLinearGradient(0,-620,0,0);
+ for(let i=0;i<=16;i++){const u=i/16,e=u*u*(3-2*u),k=1-Math.pow(e,1.3);g.addColorStop(u,`rgba(2,0,6,${(.96*k).toFixed(3)})`);}
+ ctx.fillStyle=g;ctx.fillRect(-1500,-620,4000,620);
  const fs=(PORT?VW*.05:VH*.06)/z,cx=540,cy=-300,lh=fs*1.55;
  ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
  // frame
@@ -431,7 +448,7 @@ function drawStreet(T,cam){
  const sx=(L*.5)%540;
  for(let k=-1;k<=Math.ceil(VW/z/540)+1;k++)ctx.drawImage(FAR,L-sx+k*540,0);
  ctx.drawImage(NEAR,0,0);
- drawPanel(T,z);
+ drawPanel(T,z,L);
  // car with headlights, drives along the road
  const t=T-1.2; if(t>0&&t<5.5){const x=-130+t/5.5*1380;ctx.drawImage(CAR,Math.round(x),589-48);
   ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x+118,555,0,x+118,555,120);g.addColorStop(0,'rgba(255,240,200,.45)');g.addColorStop(1,'rgba(255,240,200,0)');ctx.fillStyle=g;ctx.fillRect(x-20,440,300,200);ctx.restore();}
