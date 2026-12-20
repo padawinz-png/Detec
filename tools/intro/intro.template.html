@@ -71,7 +71,7 @@ const T_RING=12.0, T_PICK=39.3, LAMP_T=27.9;
 const SHOTS=[
  {n:'Establishing: tilt up',    a:0,    b:6.5,  sc:'street', cap:'CHINATOWN · 6:47 AM', cam:[[0,480,425,1.45,0],[6.5,420,205,1.6,0]]},
  {n:'Pan to the couch, push in',a:6.5,  b:12.0, kz:.6, sc:'office', cam:[[0,560,215,3.0,0],[1.3,640,238,2.4,0],[3.6,900,330,1.55,0],[5.5,1085,372,3.5,0]], blur:[[0,5],[1.1,0],[5.5,0]]},
- {n:'Phone rings: zoom out, whip to the desk',a:12.0,b:18.5,sc:'office', kz:.7, cam:[[0,1085,372,3.5,0],[1.2,950,345,1.5,-3.5],[2.2,740,362,1.7,-3.5],[3.2,686,366,5.4,0],[6.5,690,368,6.4,0]], blur:[[0,0],[.9,0],[1.5,6],[2.3,6],[3.5,0]]},
+ {n:'Phone rings: zoom out, whip to the desk',a:12.0,b:18.5,sc:'office', kz:.7, cam:[[0,1085,372,3.5,0],[1.6,930,348,1.7,0],[3.1,745,362,2.3,0],[4.6,686,366,5.2,0],[6.5,690,368,6.0,0]], blur:[[0,0],[.9,0],[1.5,3],[2.7,3],[3.9,0]]},
  {n:'Couch: he sits up',        a:18.5, b:22.2, kz:.7, sc:'office', cam:[[0,1085,350,2.6,0],[3.7,1075,345,2.9,0]]},
  {n:'Low: boots',               a:22.2, b:25.7, kz:.95, lin:1, sc:'office', cam:[[0,1060,452,3.4,0],[.6,1060,452,3.4,0],[3.5,828,458,3.4,0]]},
  {n:'Tracking shot',            a:25.7, b:27.3, sc:'office', cam:[[0,880,340,1.9,0],[1.6,720,345,1.9,0]]},
@@ -97,12 +97,25 @@ SHOTS.forEach((sh,i)=>{
  SEGS.push({g0:sh.a,g1:sh.b,label:(i+1)+'. '+sh.n});
 });
 function camAt(sh,T){
- const t=T-sh.a,k=sh.cam;
- if(t<=k[0][0])return k[0].slice(1);
- for(let i=0;i<k.length-1;i++){
-  if(t<=k[i+1][0]){const u=sh.lin?seg(t,k[i][0],k[i+1][0]):ease(seg(t,k[i][0],k[i+1][0]));return [1,2,3,4].map(j=>lerp(k[i][j],k[i+1][j],u));}
+ const t=T-sh.a,k=sh.cam,n=k.length;
+ if(t<=k[0][0])return [k[0][1],k[0][2],k[0][3],0];
+ if(t>=k[n-1][0])return [k[n-1][1],k[n-1][2],k[n-1][3],0];
+ let i=0;while(i<n-2&&t>k[i+1][0])i++;
+ const t0=k[i][0],t1=k[i+1][0],dt=t1-t0,u=(t-t0)/dt;
+ if(sh.lin)return [1,2,3].map(j=>lerp(k[i][j],k[i+1][j],u)).concat([0]);
+ const out=[];
+ for(let j=1;j<=3;j++){
+  const V=q=>j===3?Math.log(k[q][j]):k[q][j];                 // zoom is interpolated in log space
+  const slope=q=>{ // Catmull-Rom tangent, flattened at turning points so nothing overshoots
+   if(q<=0||q>=n-1)return 0;
+   const a=(V(q)-V(q-1))/(k[q][0]-k[q-1][0]),b=(V(q+1)-V(q))/(k[q+1][0]-k[q][0]);
+   return a*b<=0?0:(V(q+1)-V(q-1))/(k[q+1][0]-k[q-1][0]);
+  };
+  const v0=V(i),v1=V(i+1),m0=slope(i)*dt,m1=slope(i+1)*dt;
+  const h=(2*u**3-3*u**2+1)*v0+(u**3-2*u**2+u)*m0+(-2*u**3+3*u**2)*v1+(u**3-u**2)*m1;
+  out.push(j===3?Math.exp(h):h);
  }
- return k[k.length-1].slice(1);
+ return out.concat([0]);                                          // no camera roll
 }
 function kf(arr,t){ // piecewise-linear keyframe [t,v]
  if(!arr)return 0; if(t<=arr[0][0])return arr[0][1];
@@ -150,7 +163,7 @@ function sofaPose(T){
   }
  };
  const arms=[];
- if(T>=LIE_END&&T<24.8){
+ if(false){
   for(const [sd,keys] of [[1,ARMS.R],[-1,ARMS.L]]){
    let i=0;while(i<keys.length-2&&T>=keys[i+1][0])i++;
    const k0=keys[i],k1=keys[i+1],u=ease(seg(T,k0[0],k1[0]));
@@ -186,6 +199,8 @@ function actor(T){
  }
  a.x=SEAT_X;a.y=lerp(440,486,sit);a.seat=sit;
  a.frame=smokeFrame(T);
+ a.mflip=T>=33.8;               // mirrored smoking frames: the cigarette is in his left hand
+ a.compose=T>=39.9;             // right hand on the phone, left hand still holds the cigarette
  a.bob=Math.sin(T*1.1)*1.2;
  return a;
 }
@@ -194,7 +209,7 @@ function smokeFrame(T){let f=0;for(const [t,fr] of SMOKE_POSE)if(T>=t)f=fr;retur
 const EXHALE=[[35.2,35.6,.5],[36.6,38.8,1]];
 const TIP={10:[19,41],12:[27,34],13:[21,22],11:[18,22]};
 function spritePt(a,sx,sy){ // sprite px → world (seated at desk)
- const k=a.flip?-1:1;return [a.x+(sx-16)*S*k, a.y-(80-sy)*S+(a.bob||0)];
+ const k=(a.flip||a.mflip)?-1:1;return [a.x+(sx-16)*S*k, a.y-(80-sy)*S+(a.bob||0)];
 }
 
 /* ---------- drawing ---------- */
@@ -267,7 +282,14 @@ function drawSeated(a){
  ctx.save();ctx.translate(a.x,0);
  const k=clamp((a.seat-.2)/.8);
  if(k>0)ctx.drawImage(D,0,58,32,22,-16*S,456-22*S*k,32*S,22*S*k);   // shins and boots under the panel
- ctx.drawImage(D,a.frame*32,0,32,47,-16*S,hip-47*S,32*S,47*S);
+ if(a.compose){ // base: right hand to the ear, then the mirrored cigarette arm pasted over his left side
+  ctx.drawImage(D,13*32,0,32,47,-16*S,hip-47*S,32*S,47*S);
+  ctx.save();ctx.beginPath();ctx.rect(-16*S,hip-60*S,(10.5)*S,90*S);ctx.clip();ctx.scale(-1,1);
+  ctx.drawImage(D,12*32,0,32,47,-16*S,hip-47*S,32*S,47*S);ctx.restore();
+ }else{
+  ctx.scale(a.mflip?-1:1,1);
+  ctx.drawImage(D,a.frame*32,0,32,47,-16*S,hip-47*S,32*S,47*S);
+ }
  ctx.restore();
 }
 function deskFront(){ // desk pieces that stay in front of him: top and panel, drawers, legs, typewriter, bottle
@@ -344,10 +366,10 @@ function drawSmoke(T,a){
   }
  };
  const A=t=>actor(t);
- const mouth=t=>{const b=A(t);return spritePt(b,19,24)};
- const tip=t=>{const b=A(t);const f=smokeFrame(t);const tp=TIP[f]||TIP[12];return spritePt(b,tp[0],tp[1])};
+ const mouth=t=>{const b=A(t);return spritePt(b,16,24)};
+ const tip=t=>{const b=A(t);const f=t>=39.9?12:smokeFrame(t);const tp=TIP[f]||TIP[12];return spritePt(b,tp[0],tp[1])};
  for(const [t0,t1,s] of EXHALE)em(t0,t1,18,3.8,s,mouth,1.2,22);
- em(35.6,39.8,9,4.2,.45,tip,.45,26);   // wisp off the cigarette
+ em(35.6,49,9,4.2,.45,tip,.45,26);   // wisp off the cigarette
 }
 function drawStreet(T,cam){
  const [cx,cy,z]=cam, L=cx-VW/2/z;
@@ -428,8 +450,8 @@ function drawOffice(T,sh,cam){
  drawLights(T);
  drawRingWaves(T);
  // cigarette ember + lighter flame (additive, after the lighting)
- if(T>=33.8&&T<39.9){
-  const f=smokeFrame(T);ctx.save();ctx.globalCompositeOperation='lighter';
+ if(T>=33.8){
+  const f=T>=39.9?12:smokeFrame(T);ctx.save();ctx.globalCompositeOperation='lighter';
   const lit=T>=35.2;
   if(f===11&&T>=34.7&&T<35.7){const p=spritePt(a,23,22);const fl=.7+.3*Math.sin(T*40);
    const g=ctx.createRadialGradient(p[0],p[1],0,p[0],p[1],70);g.addColorStop(0,`rgba(255,200,110,${.7*fl})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(p[0]-70,p[1]-70,140,140);
@@ -451,11 +473,11 @@ function render(T){
   const hh=VH/2/z; if(sh.sc==='office'){cy=clamp(cy,hh-40,600-hh+40);cx=clamp(cx,VW/2/z-20,1440-VW/2/z+20);}else cy=Math.min(cy,600-hh);
  }
  // handheld sway + a tiny shake on the lamp click
- const hh=sh.n.startsWith('Close')?.35:.7;
+ const hh=sh.n.startsWith('Close')?.12:.3;
  cx+=Math.sin(T*1.3)*hh/z*2;cy+=Math.cos(T*1.7)*hh/z*2;
  if(sh.n==='Insert: desk lamp'&&T>LAMP_T&&T<LAMP_T+.3){cx+=(Math.random()-.5)*3;cy+=(Math.random()-.5)*3;}
  // whip pan between window and clock
- let whip=0;if(T>10.55&&T<11.0)whip=1-Math.abs(.775-seg(T,10.55,11.0))/.775;
+ let whip=0;
  ctx.save();
  ctx.translate(VW/2,VH/2);ctx.rotate(roll*Math.PI/180);ctx.scale(z,z);ctx.translate(-cx,-cy);
  const blur=kf(sh.blur,t)+whip*8;
