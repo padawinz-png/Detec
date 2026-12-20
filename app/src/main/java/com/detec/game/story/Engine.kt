@@ -83,7 +83,7 @@ class CaseEngine(val def: CaseDef, val state: CaseState, val progress: Progress,
     fun roomForDoor(door: Int): String? = def.doors[door]
 
     /** Flags plus the carried-over world flags, which are written `world:<flag>` in case files. */
-    private fun visibleFlags(): Set<String> = if (progress.world.isEmpty()) state.flags else state.flags + progress.world.map { "world:$it" }
+    fun visibleFlags(): Set<String> = if (progress.world.isEmpty()) state.flags else state.flags + progress.world.map { "world:$it" }
 
     /** A hotspot's marker is shown while it can be used and hasn't been used up. */
     fun markerVisible(h: Hotspot) = h.requires.met(visibleFlags()) && !(h.once && state.has("hs:${h.id}")) &&

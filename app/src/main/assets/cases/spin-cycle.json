@@ -123,6 +123,19 @@
   ]}
  },
 
+ "board": {
+  "timeline": {"title": "Tuesday night", "events": [
+   {"at": "22:40", "text": "Danny clocks out",         "requires": ["danny_gap"]},
+   {"at": "23:00", "text": "Man in grey at machine 7", "requires": ["grey_suit_tuesday"]},
+   {"at": "23:15", "text": "Envelope to Brennan",      "requires": ["brennan_envelope"]},
+   {"at": "00:45", "text": "Danny clocks in",          "requires": ["danny_gap"]},
+   {"at": "Wed AM", "text": "Boxes found light",       "requires": ["theft_pattern"]}
+  ]},
+  "unknowns": [
+   {"name": "Man in grey", "requires": ["grey_suit_tuesday"], "until": ["kwok_swap"]}
+  ]
+ },
+
  "clues": {
   "theft_pattern":  {"title": "Tuesday nights", "text": "The coin boxes are always found light on Wednesday morning, so the thefts happen overnight on Tuesdays."},
   "keys":           {"title": "Three keys", "text": "Only Mrs. Tam, Danny and the repairman, Mr. Kwok, hold keys to the coin boxes."},

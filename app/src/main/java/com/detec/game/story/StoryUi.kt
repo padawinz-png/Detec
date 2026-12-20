@@ -240,38 +240,19 @@ class StoryUi(private val a: Activity, private val root: FrameLayout, private va
     // ------------------------------------------------------------ case file and the ending
     override fun caseFile(next: () -> Unit) {
         val def = engine.def
-        val win = NoirWindow(a, "Case ${def.number}: ${def.title}", def.kind, Noir.CYAN)
-        val body = win.body
-        body.addView(Noir.section(a, "Objective"))
-        body.addView(Noir.card(a).apply {
-            val o = engine.objective()
-            addView(Noir.text(a, if (engine.state.has("ended")) "Case closed: ${def.endings[engine.state.endingId]?.name}" else o?.text ?: "Make your call.", 15f, Noir.AMBER, bold = true))
-        })
-        body.addView(Noir.section(a, "Clues (${engine.clues().size})"))
-        val clues = engine.clues()
-        if (clues.isEmpty()) body.addView(Noir.text(a, "Nothing yet. Look around, talk to people.", 14f, Noir.MUTED))
-        clues.forEach { c ->
-            body.addView(Noir.card(a).apply {
-                addView(Noir.text(a, c.title, 15f, Noir.TEXT, bold = true))
-                addView(Noir.text(a, c.text, 13f, Noir.MUTED).apply { setPadding(0, a.dpi(3), 0, 0) })
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dpi(6) })
-        }
-        body.addView(Noir.section(a, "People"))
-        val people = engine.metPeople().filter { it.id != "you" }
-        if (people.isEmpty()) body.addView(Noir.text(a, "You haven't met anyone yet.", 14f, Noir.MUTED))
-        people.forEach { p ->
-            body.addView(Noir.card(a).apply {
-                addView(Noir.text(a, p.name, 15f, p.color, bold = true)); addView(Noir.text(a, p.role, 13f, Noir.MUTED))
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dpi(6) })
-        }
+        val model = engine.boardModel()
         var closing = false
-        win.addFooterButton(Noir.button(a, "All cases", Noir.MUTED) { closing = true; win.close(); casesList(next) })
-        if (engine.canCloseCase()) win.addFooterButton(Noir.button(a, "Close the case", Noir.PINK) {
-            closing = true; win.close(); engine.run(listOf(Action.CloseCase)) { finishScript() }
-        })
-        win.addFooterButton(Noir.button(a, "Done", Noir.CYAN, filled = true) { win.close() })
-        win.onClose = { if (!closing && !switching) next() }
-        win.show()
+        var dialog: android.app.Dialog? = null
+        val buttons = ArrayList<View>()
+        buttons += Noir.button(a, "All cases", Noir.MUTED) { closing = true; dialog?.dismiss(); casesList(next) }
+        if (engine.canCloseCase()) buttons += Noir.button(a, "Close the case", Noir.PINK) {
+            closing = true; dialog?.dismiss(); engine.run(listOf(Action.CloseCase)) { finishScript() }
+        }
+        buttons += Noir.button(a, "Done", Noir.CYAN, filled = true) { dialog?.dismiss() }
+        dialog = CorkBoard.show(a, model, buttons) {
+            def.clues.keys.filter { engine.state.has(it) }.forEach { engine.state.set("seen:$it") }
+            if (!closing && !switching) next()
+        }
     }
 
     private var switching = false
