@@ -40,7 +40,7 @@ import kotlin.random.Random
  * The first door on the street is the detective's office: a side-on room you can walk around in,
  * with its own door on the far left that takes you back out.
  */
-class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+class GameView(context: Context, private val district: String = "") : SurfaceView(context), SurfaceHolder.Callback {
     @Volatile private var running = false
     private var thread: Thread? = null
 
@@ -51,14 +51,18 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         })!!
     }
 
-    private val near = load("near.png")
-    private val front = load("front.png")
-    private val far = load("far.png")
+    /** The street's art lives in assets/ (the neon street) or assets/<district>/ (e.g. "industrial"). */
+    private fun streetAsset(name: String) = if (district.isEmpty()) name else "$district/$name"
+    private val hasBus = district.isEmpty()
+    private val streetId = if (district.isEmpty()) "street" else district
+    private val near = load(streetAsset("near.png"))
+    private val front = load(streetAsset("front.png"))
+    private val far = load(streetAsset("far.png"))
     private val sheet = load("detective.png")
     private val pedSheet = load("pedestrians.png")
     private val carBmp = load("car.png")
     private val busBmp = load("bus.png")
-    private val scene = JSONObject(context.assets.open("scene.json").bufferedReader().readText())
+    private val scene = JSONObject(context.assets.open(streetAsset("scene.json")).bufferedReader().readText())
     private val worldW = scene.getInt("world_w")
     private val worldH = scene.getInt("height")
     private val feetY = scene.getInt("feet_y")
@@ -213,7 +217,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     var onLocation: ((String) -> Unit)? = null
     private var pendingHs: Hotspot? = null
     /** "street", or the id of the room he is in. */
-    val location: String get() = if (inOffice) room.id else "street"
+    val location: String get() = if (inOffice) room.id else streetId
     private var switchTo: String? = null
     private var switchFrom = ""
     private var switchSwapped = false
@@ -323,7 +327,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             val wy = camYv + tap[1] / screenScale
             when (doorState) {
                 DoorState.NONE, DoorState.WALKING -> {
-                    if (abs(wx - stopSignX) < 14 && wy > stopSignY - 30 && wy < curbTop) {
+                    if (hasBus && abs(wx - stopSignX) < 14 && wy > stopSignY - 30 && wy < curbTop) {
                         toast = "Bus stop. Fast travel is coming."; toastUntil = time + 2.5f
                     }
                     pendingHs = null
@@ -399,7 +403,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             if (room.rain) updateWeather(dt)
             return
         }
-        val want = if (doorState == DoorState.STAKEOUT) (doors[1].rect.exactCenterX() - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat()))
+        val want = if (doorState == DoorState.STAKEOUT && doors.size > 1) (doors[1].rect.exactCenterX() - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat()))
                    else (detX - viewW / 2f).coerceIn(0f, max(0f, (worldW - viewW).toFloat()))
         camX += (want - camX) * min(1f, dt * 4f)
         streetFade = max(0f, streetFade - dt / 0.35f)
@@ -492,7 +496,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
 
     private fun roomIdForDoor(door: Int): String? =
-        if (door == OFFICE_DOOR) "office" else story?.roomForDoor(door)?.takeIf { roomOrNull(it) != null }
+        if (district.isNotEmpty()) null else if (door == OFFICE_DOOR) "office" else story?.roomForDoor(door)?.takeIf { roomOrNull(it) != null }
 
     private fun startSwitch(to: String, done: (() -> Unit)?) {
         switchFrom = room.id; switchTo = to; switchSwapped = false; switchDone = done
@@ -537,6 +541,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private fun smooth(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
 
     private fun updateBus(dt: Float) {
+        if (!hasBus) return
         val b = bus
         if (b == null) {
             busTimer -= dt
@@ -579,7 +584,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private fun updateTraffic(dt: Float) {
         updateBus(dt)
         // now and then someone heads for the bus stop and waits there
-        if (rnd.nextFloat() < dt * DebugVars.pedsPerMin.value / 60f * 0.3f && peds.count { it.waiting || !it.waitX.isNaN() } < 4) {
+        if (hasBus && rnd.nextFloat() < dt * DebugVars.pedsPerMin.value / 60f * 0.3f && peds.count { it.waiting || !it.waitX.isNaN() } < 4) {
             val dir = if (rnd.nextBoolean()) 1 else -1
             val x = if (dir > 0) camX - 30f else camX + viewW + 30f
             peds += Ped(x, curbTop - 6f - rnd.nextFloat() * 14f, dir, 22f + rnd.nextFloat() * 14f, rnd.nextInt(pedLooks),
@@ -743,7 +748,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         drawSmokeFx(c, cx, oy)
         // lamp posts and kerb props stand in front of everyone on the sidewalk
         c.drawBitmap(front, -cx.toFloat(), oy, pixelPaint)
-        drawMarkers(c, cx, oy, "street")
+        drawMarkers(c, cx, oy, streetId)
 
         for (car in cars) if (car.lane == 1) drawCar(c, car, cx, oy)   // kerb lane, then the bus in it,
         bus?.let { drawBus(c, it, cx, oy) }                             // then the outer lane in front

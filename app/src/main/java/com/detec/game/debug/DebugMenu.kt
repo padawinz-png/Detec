@@ -31,7 +31,7 @@ object DebugMenu {
                 if (group == "Updates") continue
                 val card = Noir.card(a)
                 for (v in list) card.addView(when (v) {
-                    is DebugVars.BoolVar -> Noir.toggle(a, v.label, v.value) { v.value = it }
+                    is DebugVars.BoolVar -> Noir.toggle(a, v.label, v.value) { v.value = it; if (v === DebugVars.industrialStreet) a.recreate() }
                     is DebugVars.FloatVar -> {
                         val steps = ((v.max - v.min) / v.step).roundToInt()
                         val decimals = if (v.step >= 1f) 0 else 2

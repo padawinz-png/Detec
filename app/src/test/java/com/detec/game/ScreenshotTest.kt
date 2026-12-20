@@ -34,6 +34,19 @@ class ScreenshotTest {
     }
 
     @Test
+    fun industrialStreet() {
+        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        DebugVars.init(act)
+        val g = GameView(act, "industrial")
+        repeat(30 * 3) { g.snapshot(1080, 2400, 1f / 30f) }
+        save(g.snapshot(1080, 2400, 1f / 30f), "industrial.png")
+        // walking along it works and nothing from the neon street's story shows up
+        g.tap(900f, 1500f)
+        repeat(30 * 3) { g.snapshot(1080, 2400, 1f / 30f) }
+        assertEquals("industrial", g.location)
+    }
+
+    @Test
     fun streetAndDoor() {
         val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         DebugVars.init(act)

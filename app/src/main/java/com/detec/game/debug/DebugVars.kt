@@ -41,6 +41,9 @@ object DebugVars {
     val parallax = bool("parallax", "Parallax skyline", "Display", true)
     val zoom = float("zoom", "Camera zoom", "Display", 1f, 0.5f, 2f, 0.05f)
 
+    /** Swaps the whole street for the industrial one; the debug menu restarts the game when it changes. */
+    val industrialStreet = bool("industrial_street", "Industrial street (restarts the game)", "Display", false)
+
     // ---- Weather ----
     val rain = float("rain", "Rain amount", "Weather", 1f, 0f, 3f, 0.1f)
     val rainAngle = float("rain_angle", "Rain slant", "Weather", 0.25f, -1f, 1f, 0.05f)
