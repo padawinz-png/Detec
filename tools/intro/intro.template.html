@@ -42,7 +42,7 @@ button:active{background:#2a1d38}
    <input id="seek" type="range" min="0" max="1000" value="0">
    <span id="tm">0:00</span>
    <select id="spd"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
-   <select id="keep" style="display:none" title="Which take the rest of the film continues with"><option value="1">Story: take 1</option><option value="2">Story: take 2</option><option value="3">Story: take 3</option><option value="4">Story: take 4</option><option value="5">Story: take 5</option></select><button id="snd">🔇</button><button id="fs">⛶</button>
+   <button id="snd">🔇</button><button id="fs">⛶</button>
   </div>
   <div id="tl"></div>
  </div>
@@ -67,43 +67,34 @@ const hsh=n=>{n=Math.sin(n*127.1+311.7)*43758.5453;return n-Math.floor(n)};
 const seg=(T,a,b)=>clamp((T-a)/(b-a));
 
 /* ---------- shot list: camera keyframes are [t, cx, cy, zoom, roll°] relative to shot start ---------- */
+const T_RING=12.0, T_PICK=39.3, LAMP_T=27.9;
 const SHOTS=[
- {n:'Establishing: tilt up',  a:0,   b:7,   sc:'street', cap:'CHINATOWN · 6:47 AM', cam:[[0,480,425,1.45,0],[7,420,205,1.6,0]]},
- {n:'Insert: window',         a:7,   b:11,  sc:'office', cam:[[0,560,215,3.0,0],[4,690,245,3.4,0]], blur:[[0,5],[1.3,0],[3.2,0],[4,4]]},
- {n:'Insert: clock',          a:11,  b:14,  sc:'office', cam:[[0,780,166,6.2,1.5],[3,780,166,7.4,1.5]]},
- {n:'Wide: he sleeps (dutch)',a:14,  b:24,  sc:'office', kz:.7, cam:[[0,860,330,1.15,-4],[5,1000,355,1.7,-3],[10,1085,345,2.6,0]]},
- {n:'Low: boots',             a:24,  b:27.5,sc:'office', kz:.95, lin:1, cam:[[0,1060,452,3.4,0],[.8,1060,452,3.4,0],[3.5,846,458,3.4,0]]},
- {n:'Tracking shot',          a:27.5,b:31,  sc:'office', cam:[[0,900,340,1.9,0],[3.5,700,345,1.9,0]]},
- {n:'Insert: desk lamp',      a:31,  b:34.5,sc:'office', cam:[[0,500,355,4.6,0],[3.5,525,352,4.2,0]], blur:[[0,0]]},
- {n:'Dolly out: he sits',     a:34.5,b:42,  sc:'office', cam:[[0,690,350,2.4,2],[7.5,650,350,1.55,0]]},
- {n:'Close-up: the smoke',    a:42,  b:54,  sc:'office', kz:.8, cam:[[0,640,334,3.7,0],[12,646,328,5.2,0]], blur:[[0,0]], bgblur:[[0,0],[12,2.6]]},
- {n:'Pull back',              a:54,  b:64,  sc:'office', cam:[[0,646,326,5.0,0],[10,720,300,0.84,-1]]},
+ {n:'Establishing: tilt up',    a:0,    b:6.5,  sc:'street', cap:'CHINATOWN · 6:47 AM', cam:[[0,480,425,1.45,0],[6.5,420,205,1.6,0]]},
+ {n:'Pan to the couch, push in',a:6.5,  b:12.0, kz:.6, sc:'office', cam:[[0,560,215,3.0,0],[1.3,640,238,2.4,0],[3.6,900,330,1.55,0],[5.5,1085,372,3.5,0]], blur:[[0,5],[1.1,0],[5.5,0]]},
+ {n:'Phone rings: zoom out, whip to the desk',a:12.0,b:18.5,sc:'office', kz:.7, cam:[[0,1085,372,3.5,0],[1.2,950,345,1.5,-3.5],[2.2,740,362,1.7,-3.5],[3.2,686,366,5.4,0],[6.5,690,368,6.4,0]], blur:[[0,0],[.9,0],[1.5,6],[2.3,6],[3.5,0]]},
+ {n:'Couch: he sits up',        a:18.5, b:22.2, kz:.7, sc:'office', cam:[[0,1085,350,2.6,0],[3.7,1075,345,2.9,0]]},
+ {n:'Low: boots',               a:22.2, b:25.7, kz:.95, lin:1, sc:'office', cam:[[0,1060,452,3.4,0],[.6,1060,452,3.4,0],[3.5,828,458,3.4,0]]},
+ {n:'Tracking shot',            a:25.7, b:27.3, sc:'office', cam:[[0,880,340,1.9,0],[1.6,720,345,1.9,0]]},
+ {n:'Insert: desk lamp',        a:27.3, b:29.3, sc:'office', cam:[[0,490,355,5.0,0],[2,515,352,4.6,0]], blur:[[0,0]]},
+ {n:'Dolly out: he sits',       a:29.3, b:33.3, sc:'office', cam:[[0,690,350,2.4,2],[4,650,350,1.55,0]]},
+ {n:'Close-up: smoke and phone',a:33.3, b:41.0, kz:.8, sc:'office', cam:[[0,650,334,3.2,0],[7.7,668,330,3.6,0]], blur:[[0,0]], bgblur:[[0,0],[7.7,2.2]]},
+ {n:'Pull back',                a:41.0, b:50.5, sc:'office', cam:[[0,668,326,4.2,0],[9.5,720,300,0.84,-1]]},
 ];
-/* Scene 4 (the get-up) is shot as five takes in a row. Global time T runs through all of them;
-   local time (what the shots and actor use) repeats 14→24.6 for each take, then carries on. */
-const NT=Math.max(1,Math.min(5,+(new URLSearchParams(location.search).get('takes')||1))), TL=NT>1?10.6:10, T4=14, TAKES_END=T4+NT*TL, REST_SHIFT=TAKES_END-24;
-const TOTAL=64+REST_SHIFT;
-function mapT(g){
- if(g<T4)return {T:g,take:0};
- if(g<TAKES_END){const k=Math.floor((g-T4)/TL);return {T:T4+(g-T4-k*TL),take:k+1};}
- return {T:g-REST_SHIFT,take:0};
-}
+const TOTAL=50.5;
+function mapT(g){return {T:g,take:0};}
 const SUBS=[
- [1.0,5.8,"Six forty-seven. The rain hadn't let up since Tuesday."],
- [8.0,10.8,"Neither had the debts."],
- [15.2,19.5,"Some mornings you wake up.\nSome mornings you just stop being asleep."],
- [28.0,31.0,"The bed was a couch. The couch was a lease."],
- [36.0,41.5,"A man's got three friends in this city:\ncoffee, tobacco, and a closed door."],
- [46.0,52.5,"Everybody in this town is guilty of something."],
- [55.0,60.0,"I just get paid to find out what."],
+ [1.0,5.6,"Six forty-seven. The rain hadn't let up since Tuesday."],
+ [7.2,10.4,"Neither had the debts."],
+ [18.9,22.0,"Nobody calls at this hour with good news."],
+ [23.6,26.8,"The bed was a couch. The couch was a lease."],
+ [33.4,36.6,"Everybody in this town is guilty of something."],
+ [40.6,41.9,"Yeah."],
+ [42.2,46.0,"I just get paid to find out what."],
 ];
 
-const TAKE_NAMES=['Prop and push','Hat and headache','Hands behind, face in hands','Stretch and yawn','Hungover cough'];
 const SEGS=[];
 SHOTS.forEach((sh,i)=>{
- if(i===3){for(let k=0;k<NT;k++)SEGS.push({g0:T4+k*TL,g1:T4+(k+1)*TL,label:NT>1?'4.'+(k+1)+' '+TAKE_NAMES[k]:'4. '+sh.n});}
- else if(i<3)SEGS.push({g0:sh.a,g1:sh.b,label:(i+1)+'. '+sh.n});
- else SEGS.push({g0:sh.a+REST_SHIFT,g1:sh.b+REST_SHIFT,label:(i+1)+'. '+sh.n});
+ SEGS.push({g0:sh.a,g1:sh.b,label:(i+1)+'. '+sh.n});
 });
 function camAt(sh,T){
  const t=T-sh.a,k=sh.cam;
@@ -121,79 +112,50 @@ function kf(arr,t){ // piecewise-linear keyframe [t,v]
 
 /* ---------- actor timeline ---------- */
 const DEG=Math.PI/180, SEAT_HIP=[1076,398], SOFA_HIP=[1050,392], STAND_HIP=[1060,478-33*S];
-const WALK_X0=1060, WALK_V=80, T_WALK=24.8, DESK_R=700, T_SIT0=35.0;
-const SEAT_X=660, FLOOR=465;
+const WALK_X0=1060, WALK_V=80, T_WALK=22.8, DESK_R=700, T_SIT0=28.9, W_IN=[28.9,30.5], SIT=[30.8,32.0];
+const SEAT_X=660;
 function rot2(x,y,th){const c=Math.cos(th),s=Math.sin(th);return [x*c-y*s, x*s+y*c];}
-/* Getting up from the couch is a puppet: upper body and legs rotate separately around the hips, and two
-   arms follow keyframed targets. Five takes share the timing but choreograph torso and arms differently. */
-// arm keyframes [time, target]; R = screen right (sd +1), L = screen left (sd -1)
-const ARMS=[
- null,
- {R:[[17.6,'rest'],[18.5,'plant'],[20.6,'plant'],[20.9,'knee'],[21.5,'knee'],[21.9,'face'],[22.7,'face'],[23.1,'knee'],[23.9,'knee'],[24.7,'side']],
-  L:[[17.6,'rest'],[18.6,'plant'],[20.1,'plant'],[20.7,'knee'],[24.0,'knee'],[24.7,'side']]},
- {R:[[17.6,'rest'],[17.9,'hat'],[18.7,'hat'],[19.4,'temple'],[22.9,'temple'],[23.4,'knee'],[24.0,'knee'],[24.7,'side']],
-  L:[[17.6,'rest'],[18.5,'plant'],[20.2,'plant'],[20.8,'knee'],[24.0,'knee'],[24.7,'side']]},
- {R:[[17.6,'rest'],[18.5,'plant'],[19.9,'behind'],[21.6,'behind'],[22.1,'face'],[23.2,'face'],[23.6,'knee'],[24.0,'knee'],[24.7,'side']],
-  L:[[17.6,'rest'],[18.6,'plant'],[19.9,'behind'],[21.6,'behind'],[22.1,'face'],[23.2,'face'],[23.6,'knee'],[24.0,'knee'],[24.7,'side']]},
- {R:[[17.6,'rest'],[18.5,'plant'],[20.1,'plant'],[20.9,'overhead'],[22.0,'overhead'],[22.7,'knee'],[24.0,'knee'],[24.7,'side']],
-  L:[[17.6,'rest'],[18.6,'plant'],[20.1,'plant'],[20.9,'overhead'],[22.0,'overhead'],[22.7,'knee'],[24.0,'knee'],[24.7,'side']]},
- {R:[[17.6,'rest'],[18.5,'plant'],[20.0,'plant'],[20.6,'chest'],[23.0,'chest'],[23.5,'knee'],[24.0,'knee'],[24.7,'side']],
-  L:[[17.6,'rest'],[18.6,'plant'],[20.0,'knee'],[20.6,'temple'],[22.9,'temple'],[23.4,'knee'],[24.0,'knee'],[24.7,'side']]},
-];
+/* The couch: he lies asleep until the phone wakes him (off camera), then he is already sitting when the camera
+   comes back. Upper body and legs are separate pieces rotating around the hips, two arms follow keyframed targets. */
+const LIE_END=16.5, T_STAND=21.4;
+const ARMS={
+ R:[[0,'rest'],[18.4,'rest'],[18.9,'knee'],[19.6,'knee'],[20.0,'face'],[20.7,'face'],[21.0,'knee'],[22.0,'knee'],[22.9,'side']],
+ L:[[0,'rest'],[18.4,'rest'],[18.9,'knee'],[22.0,'knee'],[22.9,'side']]};
 const HAND_POSE={rest:'relax',side:'relax',plant:'flat',knee:'flat',behind:'flat',face:'open',temple:'open',overhead:'open',chest:'fist',hat:'pinch'};
-function torsoMod(T,V){
- const w=(a,b,c,d)=>seg(T,a,b)*(1-seg(T,c,d));
- if(V===2)return -7*DEG*w(19.4,20.2,23.0,23.6);
- if(V===3)return 13*DEG*w(20.2,20.8,21.6,22.0)-26*DEG*w(21.8,22.4,23.2,23.5);
- if(V===4)return 7*DEG*w(20.7,21.1,21.9,22.4);
- if(V===5){let c=0;for(const [a,b] of [[21.3,21.9],[22.5,23.0]])if(T>a&&T<b)c=Math.sin(T*26)*.035*Math.sin(seg(T,a,b)*Math.PI);
-  return -16*DEG*w(20.2,20.8,23.2,23.6)+c;}
- return 0;
-}
 function sofaPose(T){
- const V=CURV;
- const p={mode:'sofa',f:0,V};
- const e1=ease(seg(T,18.0,18.9)), e2=ease(seg(T,18.9,19.9)), e3=ease(seg(T,19.9,20.6)), e5=ease(seg(T,23.4,24.6));
+ const p={mode:'sofa',f:0};
+ const lying=T<LIE_END, e5=ease(seg(T,T_STAND,T_STAND+1.2));
  const br=Math.sin(T*1.15)*.5+.5;
- let thU=90*DEG, thL=90*DEG, sl=1;
- thU=lerp(thU,58*DEG,e1); thU=lerp(thU,12*DEG,e2); thU=lerp(thU,-8*DEG,e3);
- thL=lerp(thL,22*DEG,e2); thL=lerp(thL,5*DEG,e3); sl=lerp(1,.9,e2);
- if(T<18)thU+=(br-.5)*.025;
- // heavy breathing: three slow gulps, chest rises and the head tips back on the in-breath
- const gain=(V===4?1.5:1)*(V===5?.8:1);
- const hv=(T>=20.6&&T<23.6)?(Math.sin((T-20.6)*Math.PI*2/0.95-Math.PI/2)*.5+.5)*clamp(seg(T,20.6,21.0))*(1-seg(T,23.0,23.6)):0;
- thU+=-hv*5*DEG*gain+torsoMod(T,V);
+ let thU=lying?90*DEG:-8*DEG, thL=lying?90*DEG:5*DEG, sl=lying?1:.9;
+ if(lying){thU+=(br-.5)*.025;
+  const j=T-T_RING; if(j>0&&j<.9)thU+=Math.sin(j*30)*Math.exp(-j*5)*.09;}     // twitches when the phone starts
+ // two slow heavy breaths once he is sitting up
+ const hv=(T>=18.6&&T<21.2)?(Math.sin((T-18.6)*Math.PI*2/1.2-Math.PI/2)*.5+.5)*clamp(seg(T,18.6,19.0))*(1-seg(T,20.6,21.2)):0;
+ thU+=-hv*5*DEG;
  let lean=Math.sin(Math.min(1,e5*1.6)*Math.PI)*-14*DEG; if(e5>=.62)lean*=1-seg(e5,.62,1);
  thU=lerp(thU,0,e5)+lean; thL=lerp(thL,0,e5); sl=lerp(sl,1,e5);
- const hx=lerp(lerp(SOFA_HIP[0],SEAT_HIP[0],e2),STAND_HIP[0],e5);
- const hyBase=lerp(SOFA_HIP[1],SEAT_HIP[1],e2)-(T<18?br*1.2:0);
- const hy=lerp(hyBase,STAND_HIP[1],e5)-Math.sin(e5*Math.PI)*8-hv*2.2*gain;
- p.hx=hx;p.hy=hy;p.thU=thU;p.thL=thL;p.sl=sl;p.s=lerp(2.3,S,ease(seg(T,18.0,19.9)));
+ const hx0=lying?SOFA_HIP[0]:SEAT_HIP[0], hy0=lying?SOFA_HIP[1]:SEAT_HIP[1];
+ const hx=lerp(hx0,STAND_HIP[0],e5);
+ const hy=lerp(hy0-(lying?br*1.5:0),STAND_HIP[1],e5)-Math.sin(e5*Math.PI)*8-hv*2.2;
+ p.hx=hx;p.hy=hy;p.thU=thU;p.thL=thL;p.sl=sl;p.s=lying?2.3:S;
+ p.breath=lying?br:0;
  const s=p.s, up=(x,y)=>{const o=rot2(x*s,y*s,thU);return [hx+o[0],hy+o[1]]};
  const kn=(sd)=>{const o=rot2(sd*24*s*.9,26*s*sl,thL);return [hx+o[0],hy+o[1]-4]};
  const P=(name,sd)=>{
   switch(name){
    case 'rest':return up(sd*11.5,-4);
-   case 'chest':return up(-sd*4,-17);
    case 'face':return up(sd*2,-25);
-   case 'temple':return up(sd*9,-29);
-   case 'hat':return up(sd*14,-34);
-   case 'overhead':return up(sd*13,-58);
-   case 'behind':return [hx+sd*40,hy+4];
-   case 'plant':return sd>0?[1098,398]:[1022,398];
    case 'knee':return kn(sd);
    case 'side':return up(sd*11.5,-4);
   }
  };
  const arms=[];
- if(T<24.8){
-  const KS=ARMS[V];
-  for(const [sd,keys] of [[1,KS.R],[-1,KS.L]]){
+ if(T>=LIE_END&&T<24.8){
+  for(const [sd,keys] of [[1,ARMS.R],[-1,ARMS.L]]){
    let i=0;while(i<keys.length-2&&T>=keys[i+1][0])i++;
    const k0=keys[i],k1=keys[i+1],u=ease(seg(T,k0[0],k1[0]));
    const hand=lerpP(P(k0[1],sd),P(k1[1],sd),u);
-   // little tremble while the hand is at the face
-   const nm=u>.5?k1[1]:k0[1]; if(nm==='face'||nm==='temple'){hand[0]+=Math.sin(T*7+sd)*1.6;hand[1]+=Math.cos(T*6)*1.2;}
+   const nm=u>.5?k1[1]:k0[1]; if(nm==='face'){hand[0]+=Math.sin(T*7+sd)*1.6;hand[1]+=Math.cos(T*6)*1.2;}
    arms.push({sh:up(sd*11,-23),hand,sd,pose:HAND_POSE[nm]||'relax',name:nm});
   }
  }
@@ -203,9 +165,7 @@ function sofaPose(T){
 function lerpP(a,b,t){return [lerp(a[0],b[0],t),lerp(a[1],b[1],t)]}
 function actor(T){
  const a={vis:true,frame:0,x:0,y:478,s:S,flip:false,mode:'',behind:false,seat:0};
- if(T<24.8-0.0&&T<T_WALK){
-  const p=sofaPose(T); if(T<24.6||true)return p;
- }
+ if(T<T_WALK)return sofaPose(T);
  if(T<T_SIT0){
   a.mode='walk';a.flip=true;
   const w=clamp((T-T_WALK)*WALK_V,0,WALK_X0-DESK_R);
@@ -216,11 +176,11 @@ function actor(T){
   return a;
  }
  // desk phase: walk round behind the desk, sit
- const walkIn=seg(T,35.0,36.7), sit=easeOut(seg(T,37.0,38.2));
+ const walkIn=seg(T,W_IN[0],W_IN[1]), sit=easeOut(seg(T,SIT[0],SIT[1]));
  a.mode='desk';a.behind=true;
- if(T<37.0){
+ if(T<SIT[0]){
   a.flip=true; a.x=lerp(DESK_R,SEAT_X,walkIn); a.y=lerp(478,440,walkIn);
-  a.frame=walkIn>0&&walkIn<1?2+Math.floor((T-35)*6.5)%6:0;
+  a.frame=walkIn>0&&walkIn<1?2+Math.floor((T-W_IN[0])*6.5)%6:0;
   if(walkIn>=1){a.frame=0;a.flip=false;}
   return a;
  }
@@ -229,16 +189,16 @@ function actor(T){
  a.bob=Math.sin(T*1.1)*1.2;
  return a;
 }
-const SMOKE_POSE=[[0,0],[42.3,10],[43.3,11],[44.3,13],[45.5,12],[49.0,13],[50.0,12],[56.0,13],[57.0,12]];
+const SMOKE_POSE=[[0,0],[33.8,10],[34.6,11],[35.6,13],[36.6,12],[39.9,13]];
 function smokeFrame(T){let f=0;for(const [t,fr] of SMOKE_POSE)if(T>=t)f=fr;return f;}
-const EXHALE=[[44.9,45.3,.6],[45.5,47.9,1],[50.0,52.6,1],[57.0,59.6,1]];
+const EXHALE=[[35.2,35.6,.5],[36.6,38.8,1]];
 const TIP={10:[19,41],12:[27,34],13:[21,22],11:[18,22]};
 function spritePt(a,sx,sy){ // sprite px → world (seated at desk)
  const k=a.flip?-1:1;return [a.x+(sx-16)*S*k, a.y-(80-sy)*S+(a.bob||0)];
 }
 
 /* ---------- drawing ---------- */
-let CURV=1,KEEP=1,BGBLUR=0,O,D,NEAR,FAR,CAR,light,lctx,grain;
+let BGBLUR=0,O,D,NEAR,FAR,CAR,light,lctx,grain;
 const PINK='rgb(187,65,133)',TEAL='rgb(79,159,169)';
 const SL=['rgb(62,51,40)','rgb(37,30,24)','rgb(84,70,56)'];   // sleeve: body, shade, highlight (the sprite's own coat colours)
 const SK=['rgb(163,117,95)','rgb(106,76,61)','rgb(81,58,47)']; // skin: body, shade, deep shade
@@ -293,7 +253,7 @@ function drawArm(A,s){
 }
 function drawSofaPuppet(p){
  const s=p.s;
- const upper=()=>{ctx.save();ctx.translate(p.hx,p.hy);ctx.rotate(p.thU);ctx.drawImage(D,p.f*32,0,32,47,-16*s,-47*s,32*s,47*s);ctx.restore();};
+ const upper=()=>{ctx.save();ctx.translate(p.hx,p.hy);ctx.rotate(p.thU);if(p.breath){ctx.translate(0,-20*s);ctx.scale(1+.045*p.breath,1+.012*p.breath);ctx.translate(0,20*s);}ctx.drawImage(D,p.f*32,0,32,47,-16*s,-47*s,32*s,47*s);ctx.restore();};
  const lower=()=>{ctx.save();ctx.translate(p.hx,p.hy);ctx.rotate(p.thL);ctx.drawImage(D,p.f*32,47,32,33,-16*s,0,32*s,33*s*p.sl);ctx.restore();};
  const lyingLegs=p.thL>1.0;
  upper(); if(lyingLegs)lower();
@@ -348,7 +308,7 @@ function drawWindowRain(T){
  ctx.restore();
 }
 function lampState(T){ // 0 off → 1 on, with a flicker on switch-on
- if(T<32.8)return 0; const u=T-32.8; if(u<.07)return .0; if(u<.14)return 1; if(u<.2)return .15; if(u<.3)return .7; return 1;
+ if(T<LAMP_T)return 0; const u=T-LAMP_T; if(u<.07)return .0; if(u<.14)return 1; if(u<.2)return .15; if(u<.3)return .7; return 1;
 }
 function darkness(T){ const L=lampState(T); return lerp(.6,.34,L)+(T>=12&&T<14?0:0); }
 function drawLights(T){
@@ -387,7 +347,7 @@ function drawSmoke(T,a){
  const mouth=t=>{const b=A(t);return spritePt(b,19,24)};
  const tip=t=>{const b=A(t);const f=smokeFrame(t);const tp=TIP[f]||TIP[12];return spritePt(b,tp[0],tp[1])};
  for(const [t0,t1,s] of EXHALE)em(t0,t1,18,3.8,s,mouth,1.2,22);
- em(45.5,64,9,4.2,.45,tip,.45,26);   // wisp off the cigarette
+ em(35.6,39.8,9,4.2,.45,tip,.45,26);   // wisp off the cigarette
 }
 function drawStreet(T,cam){
  const [cx,cy,z]=cam, L=cx-VW/2/z;
@@ -404,6 +364,55 @@ function drawStreet(T,cam){
  const f=.55+.45*Math.sin(T*17)*Math.sin(T*2.3)>0?1:.4; ctx.save();ctx.globalCompositeOperation='lighter';
  const g=ctx.createRadialGradient(383,132,0,383,132,130);g.addColorStop(0,`rgba(60,230,255,${.28*f})`);g.addColorStop(1,'rgba(60,230,255,0)');ctx.fillStyle=g;ctx.fillRect(250,0,270,270);ctx.restore();
 }
+/* ---------- the rotary phone, right side of the desk ---------- */
+const PH={x:686,top:372,base:392};
+function ringing(T){return T>=T_RING&&T<T_PICK&&((T-T_RING)%2.6)<1.0;}
+function handsetPose(T,a){
+ const u=ease(seg(T,T_PICK,T_PICK+1.0));
+ const ear=[684,(a&&a.mode==='desk'?a.y:486)-(80-22)*S+((a&&a.bob)||0)];
+ let x=lerp(PH.x,ear[0],u), y=lerp(PH.top-5,ear[1]+2,u), ang=lerp(0,-84*DEG,u);
+ if(ringing(T)){y+=Math.sin(T*70)*1.6;x+=Math.sin(T*53)*1.0;}
+ return {x,y,ang,u};
+}
+function drawPhone(T,a,part){
+ const sh=ringing(T)?[Math.sin(T*61)*1.1,Math.sin(T*47)*.8]:[0,0];
+ const R=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x+sh[0]),Math.round(y+sh[1]),w,h);};
+ if(part!=='handset'){
+  // body: dark red-black bakelite, slanted face, brass dial with finger holes
+  R(669,383,34,9,'rgb(58,20,26)');R(672,377,28,8,'rgb(72,26,32)');R(676,371,20,8,'rgb(86,32,38)');
+  R(669,390,34,2,'rgb(30,10,14)');R(677,371,18,1,'rgb(140,70,70)');R(670,383,32,1,'rgb(110,48,52)');
+  R(669,383,1,8,'rgb(187,65,133)');R(702,383,1,8,'rgb(79,159,169)');          // neon rim, pink left, teal right
+  ctx.save();ctx.translate(sh[0],sh[1]);
+  ctx.fillStyle='rgb(206,190,146)';ctx.beginPath();ctx.arc(686,380,9,0,7);ctx.fill();
+  ctx.fillStyle='rgb(40,24,26)';ctx.beginPath();ctx.arc(686,380,5.5,0,7);ctx.fill();
+  ctx.fillStyle='rgb(206,190,146)';ctx.fillRect(684,378,4,4);
+  ctx.fillStyle='rgb(30,16,18)';for(let i=0;i<9;i++){const an=-2.6+i*.55;ctx.fillRect(Math.round(686+Math.cos(an)*7.3)-1,Math.round(380+Math.sin(an)*7.3)-1,2,2);}
+  ctx.restore();
+  R(669,383,34,1,'rgba(255,200,190,.18)');
+  // cradle prongs
+  R(672,367,3,6,'rgb(30,10,14)');R(697,367,3,6,'rgb(30,10,14)');
+ }
+ if(part!=='body'){
+  const h=handsetPose(T,a);
+  // cord: from the body to the handset, sagging
+  ctx.save();ctx.strokeStyle='rgb(20,12,14)';ctx.lineWidth=2;ctx.beginPath();
+  const x0=701+sh[0],y0=388+sh[1];ctx.moveTo(x0,y0);
+  ctx.bezierCurveTo(x0+16,y0+14+h.u*20,h.x+12,h.y+22+h.u*26,h.x+(h.u>0?Math.sin(-h.ang)*10:12),h.y+(h.u>0?10:3));ctx.stroke();ctx.restore();
+  ctx.save();ctx.translate(h.x+sh[0],h.y+sh[1]);ctx.rotate(h.ang);
+  const H=(x,y,w,hh,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,hh);};
+  H(-19,-3,38,6,'rgb(22,18,20)');H(-21,-6,8,12,'rgb(18,14,16)');H(13,-6,8,12,'rgb(18,14,16)');H(-19,-3,38,1.3,'rgb(70,60,64)');
+  H(-21,-6,1,12,'rgb(187,65,133)');H(20,-6,1,12,'rgb(79,159,169)');
+  ctx.restore();
+ }
+}
+function drawRingWaves(T){
+ if(!ringing(T))return;
+ ctx.save();ctx.globalCompositeOperation='lighter';ctx.strokeStyle='rgba(255,220,170,.5)';ctx.lineWidth=2;
+ const u=((T-T_RING)%2.6);
+ for(let i=0;i<3;i++){const r=10+((u*40+i*12)%36);ctx.globalAlpha=Math.max(0,1-r/46)*.6;
+  for(const sd of [-1,1]){ctx.beginPath();ctx.arc(686,372,r,sd>0?-1.1:Math.PI+.1-(-0),sd>0?-.3:Math.PI+.8);ctx.stroke();}}
+ ctx.restore();
+}
 function drawOffice(T,sh,cam){
  if(BGBLUR)ctx.filter=`blur(${BGBLUR.toFixed(1)}px)`;
  ctx.drawImage(O,0,0);
@@ -412,16 +421,17 @@ function drawOffice(T,sh,cam){
  ctx.filter='none';
  const a=actor(T);
  // blinds slats occasionally lit by a passing car outside
- if(a.mode==='sofa')drawSprite(a);
- else if(a.behind){drawSprite(a);deskFront();}
- else drawSprite(a);
+ if(a.mode==='sofa'){drawPhone(T,a);drawSprite(a);}
+ else if(a.behind){drawSprite(a);deskFront();drawPhone(T,a);}
+ else{drawPhone(T,a);drawSprite(a);}
  drawSmoke(T,a);
  drawLights(T);
+ drawRingWaves(T);
  // cigarette ember + lighter flame (additive, after the lighting)
- if(T>=42){
+ if(T>=33.8&&T<39.9){
   const f=smokeFrame(T);ctx.save();ctx.globalCompositeOperation='lighter';
-  const lit=T>=44.2;
-  if(f===11&&T>=43.5&&T<44.5){const p=spritePt(a,23,22);const fl=.7+.3*Math.sin(T*40);
+  const lit=T>=35.2;
+  if(f===11&&T>=34.7&&T<35.7){const p=spritePt(a,23,22);const fl=.7+.3*Math.sin(T*40);
    const g=ctx.createRadialGradient(p[0],p[1],0,p[0],p[1],70);g.addColorStop(0,`rgba(255,200,110,${.7*fl})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(p[0]-70,p[1]-70,140,140);
    ctx.fillStyle=`rgba(255,235,170,${fl})`;ctx.fillRect(Math.round(p[0])-2,Math.round(p[1])-6,4,8);}
   if(lit&&TIP[f]&&f!==11){const tp=spritePt(a,TIP[f][0],TIP[f][1]);const k=f===13?1:.45+.15*Math.sin(T*3);
@@ -431,8 +441,8 @@ function drawOffice(T,sh,cam){
  }
 }
 function render(T){
- const Tg=clamp(T,0,TOTAL-.001),m=mapT(Tg);T=m.T;CURV=m.take||KEEP;
- const sh=m.take?SHOTS[3]:(SHOTS.find(s=>T>=s.a&&T<s.b)||SHOTS[SHOTS.length-1]), t=T-sh.a;
+ const Tg=clamp(T,0,TOTAL-.001),m=mapT(Tg);T=m.T;
+ const sh=SHOTS.find(s=>T>=s.a&&T<s.b)||SHOTS[SHOTS.length-1], t=T-sh.a;
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,VW,VH);
  ctx.imageSmoothingEnabled=false;
  let [cx,cy,z,roll]=camAt(sh,T);
@@ -443,7 +453,7 @@ function render(T){
  // handheld sway + a tiny shake on the lamp click
  const hh=sh.n.startsWith('Close')?.35:.7;
  cx+=Math.sin(T*1.3)*hh/z*2;cy+=Math.cos(T*1.7)*hh/z*2;
- if(sh.n==='Insert: desk lamp'&&T>32.8&&T<33.1){cx+=(Math.random()-.5)*3;cy+=(Math.random()-.5)*3;}
+ if(sh.n==='Insert: desk lamp'&&T>LAMP_T&&T<LAMP_T+.3){cx+=(Math.random()-.5)*3;cy+=(Math.random()-.5)*3;}
  // whip pan between window and clock
  let whip=0;if(T>10.55&&T<11.0)whip=1-Math.abs(.775-seg(T,10.55,11.0))/.775;
  ctx.save();
@@ -471,18 +481,16 @@ function render(T){
  // fades: in, dip to black between establishing/window, out
  let fade=0;
  fade=Math.max(fade,1-seg(T,0,1.6));
- if(T>6.2&&T<7.5)fade=Math.max(fade,1-Math.abs(T-6.85)/.65*1);   // dip-to-black dissolve
- if(T>6.2&&T<7.5)fade=Math.max(fade,0);
- if(T>=60.5)fade=Math.max(fade,seg(T,61.0,63.6));
- if(m.take&&NT>1){const lt=T-T4; fade=Math.max(fade,1-seg(lt,0,.35),seg(lt,TL-.45,TL-.05));}   // dip to black between takes
- if(fade>0){ctx.fillStyle=`rgba(0,0,0,${clamp(fade)})`;ctx.fillRect(0,0,VW,VH);}
+ if(T>5.9&&T<7.1)fade=Math.max(fade,1-Math.abs(T-6.5)/.6);   // dip-to-black dissolve
+ if(T>=48)fade=Math.max(fade,seg(T,48.2,50.4));
+  if(fade>0){ctx.fillStyle=`rgba(0,0,0,${clamp(fade)})`;ctx.fillRect(0,0,VW,VH);}
  // letterbox pulse on cuts: tiny white flash on lamp switch
- const L=lampState(T); if(T>32.8&&T<32.95){ctx.fillStyle='rgba(255,220,160,.12)';ctx.fillRect(0,0,VW,VH);}
+ const L=lampState(T); if(T>LAMP_T&&T<LAMP_T+.15){ctx.fillStyle='rgba(255,220,160,.12)';ctx.fillRect(0,0,VW,VH);}
  // DOM overlays
  let sub='';for(const [a,b,tx] of SUBS)if(T>=a&&T<b){sub=tx;}
  $('sub').textContent=sub;$('sub').style.opacity=sub?1:0;
- $('cap').textContent=(m.take&&NT>1)?(T-T4<3?'SCENE 4.'+m.take+' · '+TAKE_NAMES[m.take-1].toUpperCase():''):((sh.cap&&t>1.2&&t<6)?sh.cap:'');
- $('title').style.opacity=clamp(seg(T,60.4,62.0)*(1-seg(T,63.2,63.9)));
+ $('cap').textContent=(sh.cap&&t>1.2&&t<5.5)?sh.cap:'';
+ $('title').style.opacity=clamp(seg(T,45.6,47.2)*(1-seg(T,49.4,50.1)));
  const ai=SEGS.findIndex(x=>Tg>=x.g0&&Tg<x.g1);document.querySelectorAll('#tl span').forEach((e,i)=>e.classList.toggle('on',i===ai));
 }
 
@@ -502,11 +510,13 @@ function audioTick(T,prev){
  const indoor=T>=7;rainG.gain.value=muted?0:(indoor?.05:.16)*clamp(1-seg(T,62,64));
  const cross=t=>prev<t&&T>=t&&T-prev<.5;
  if(T>=11&&T<14&&Math.floor(T*2)!==lastTick){lastTick=Math.floor(T*2);click(lastTick%2?1500:1100,.03,.18);}
- if(cross(32.8)){click(260,.05,.35);setTimeout(()=>click(1900,.02,.2),70);}
- if(cross(43.6)){click(2200,.03,.2);setTimeout(()=>click(2600,.04,.2),90);}
- for(const t of [24.6,25.1,25.6,26.2,26.7,27.2,27.8,28.3,28.9])if(cross(t))click(95,.08,.25,'triangle');
- if(cross(37.4))click(140,.5,.12,'sawtooth');
- if(cross(19.2))click(110,.6,.1,'sawtooth');
+ if(cross(LAMP_T)){click(260,.05,.35);setTimeout(()=>click(1900,.02,.2),70);}
+ if(cross(34.8)){click(2200,.03,.2);setTimeout(()=>click(2600,.04,.2),90);}
+ for(let t=22.9;t<27.3;t+=.62)if(cross(t))click(95,.08,.25,'triangle');
+ if(cross(30.0))click(140,.5,.12,'sawtooth');
+ if(cross(16.4))click(110,.6,.1,'sawtooth');
+ // rotary phone bell: a fast two-tone rattle in bursts until he picks up
+ if(T>=T_RING&&T<T_PICK&&((T-T_RING)%2.6)<1.0){const st=Math.floor(T*28);if(st!==lastEv.ring){lastEv.ring=st;click(st%2?1250:1050,.035,.16,'triangle');}}
 }
 
 /* ---------- player ---------- */
@@ -527,8 +537,7 @@ async function start(){
  for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=255;}g.putImageData(id,0,0);
  const tl=$('tl');SEGS.forEach((x,i)=>{const e=document.createElement('span');e.style.left=x.g0/TOTAL*100+'%';e.style.width=(x.g1-x.g0)/TOTAL*100+'%';e.textContent=x.label;e.title=x.label;if(i%2)e.style.top='16px';e.style.height='16px';e.onclick=()=>{T=x.g0+.01;};tl.appendChild(e);});
  const q=new URLSearchParams(location.search);
- if(NT>1)$('keep').style.display='';
- if(q.has('t')){T=+q.get('t');window.READY=true;}
+  if(q.has('t')){T=+q.get('t');window.READY=true;}
  requestAnimationFrame(ts=>{lastTs=ts;frame(ts);});
  if(q.has('t')){$('big').style.display='none';}
 }
@@ -536,7 +545,6 @@ $('big').onclick=()=>{$('big').style.display='none';T=0;audioInit();if(AC&&AC.st
 $('pp').onclick=()=>play(!playing);
 $('rs').onclick=()=>{T=0;play(true);};
 $('seek').oninput=e=>{T=e.target.value/1000*TOTAL;};
-$('keep').onchange=e=>{KEEP=+e.target.value;};
 $('spd').onchange=e=>{speed=+e.target.value;};
 $('snd').onclick=()=>{audioInit();if(AC.state==='suspended')AC.resume();muted=!muted;$('snd').textContent=muted?'🔇':'🔊';};
 $('fs').onclick=()=>{const el=document.documentElement;(document.fullscreenElement?document.exitFullscreen():el.requestFullscreen&&el.requestFullscreen());};
