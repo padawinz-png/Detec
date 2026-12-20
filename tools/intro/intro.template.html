@@ -73,11 +73,11 @@ const WIN=[100,232];                      // the lit orange window the camera cl
 const SHOTS=[
  {n:'Dialogue, scroll down to the street',a:0,   b:10.0, sc:'street', rel:1, cam:[[0,540,-300,1],[5.8,540,-300,1],[8.8,540,300,1],[10,540,300,1]]},
  {n:'Street: scroll left',        a:10.0, b:17.0, sc:'street', rel:1, cap:'CHINATOWN · 6:47 AM', capT:[.4,4.5], cam:[[0,540,300,1],[7,'L',300,1]]},
- {n:'Zoom 2.0, pan up to the window',a:17.0,b:24.4, sc:'street', rel:1, cam:[[0,'L',300,1],[2.2,112,420,2.0],[6.0,WIN[0],WIN[1]+4,2.0],[7.4,WIN[0],WIN[1],2.0]]},
- {n:'Office: pan from the door',  a:24.4, b:34.0, sc:'office', rel:1, cam:[[0,185,330,1],[1.0,185,330,1],[8.6,1085,340,1],[9.6,1085,340,1]]},
- {n:'Push in on the couch (1.10)',a:34.0, b:38.0, sc:'office', rel:1, cam:[[0,1085,340,1],[2.6,1085,340,1.10],[4,1085,340,1.10]], blur:[[0,0]]},
+ {n:'Zoom 2.0, pan up to the window',a:17.0,b:24.4, sc:'street', rel:1, cam:[[0,'L',300,1],[2.4,'L2',400,2.0],[3.4,'L2',400,2.0],[6.4,'L2',WIN[1]+6,2.0],[7.4,'L2',WIN[1],2.0]]},
+ {n:'Office: pan from the door',  a:24.4, b:38.4, sc:'office', rel:1, cam:[[0,185,330,1],[1.2,185,330,1],[12.4,1085,340,1],[14,1085,340,1]]},
+ {n:'Push in on the couch (1.10)',a:38.4, b:42.4, sc:'office', rel:1, cam:[[0,1085,340,1],[2.6,1085,340,1.10],[4,1085,340,1.10]], blur:[[0,0]]},
 ];
-const TOTAL=38;
+const TOTAL=42.4;
 function mapT(g){return {T:g,take:0};}
 const SUBS=[];
 const BASEZ=()=>Math.max(VH/600,VW/1080);
@@ -145,7 +145,7 @@ function sofaPose(T){
  const hx=lerp(hx0,STAND_HIP[0],e5);
  const hy=lerp(hy0-(lying?br*1.5:0),STAND_HIP[1],e5)-Math.sin(e5*Math.PI)*8-hv*2.2;
  p.hx=hx;p.hy=hy;p.thU=thU;p.thL=thL;p.sl=sl;p.s=lying?2.3:S;
- p.breath=lying?br:0;
+ p.breath=lying?br:0;p.lyingFlat=lying;
  const s=p.s, up=(x,y)=>{const o=rot2(x*s,y*s,thU);return [hx+o[0],hy+o[1]]};
  const kn=(sd)=>{const o=rot2(sd*24*s*.9,26*s*sl,thL);return [hx+o[0],hy+o[1]-4]};
  const P=(name,sd)=>{
@@ -261,7 +261,37 @@ function drawArm(A,s){
  ctx.save();ctx.translate(wr[0]-Math.cos(fa)*1,wr[1]-Math.sin(fa)*1);ctx.rotate(fa);ctx.fillStyle='rgb(182,172,156)';ctx.fillRect(-1,-wF/2+1,4,wF-2);ctx.fillStyle='rgb(120,112,100)';ctx.fillRect(-1,wF/2-3,4,2);ctx.restore();
  handShape([hx,hy],fa,A.pose,0,null);
 }
+function drawLyingFigure(br){
+ const lift=br*1.6, col={c0:'rgb(78,64,50)',c1:'rgb(46,37,30)',c2:'rgb(112,94,74)',tr:'rgb(46,40,40)',tr1:'rgb(28,24,26)',tr2:'rgb(86,74,74)',boot:'rgb(16,13,15)',skin:'rgb(163,117,95)',skin1:'rgb(106,76,61)',hat:'rgb(30,26,24)',band:'rgb(112,30,48)',brim:'rgb(24,20,20)'};
+ const parts=(F)=>{ // F(x,y,w,h,colour): everything the figure is made of
+  const C=(k)=>k;
+  // far leg, near leg, boots
+  F(988,367,58,13,col.tr);F(988,374,58,6,col.tr1);F(990,367,54,1.5,col.tr2);
+  F(984,377,62,14,col.tr);F(984,385,62,6,col.tr1);F(986,377,58,1.5,col.tr2);
+  F(970,365,19,12,col.boot);F(966,380,19,12,col.boot);F(966,386,6,6,'rgb(8,7,9)');F(972,366,13,1.5,'rgb(70,60,66)');F(968,381,13,1.5,'rgb(70,60,66)');
+  // coat tails over the hips, torso, shading
+  F(1036,364,36,28,col.c0);F(1036,385,36,7,col.c1);
+  F(1066,360-lift,72,32+lift,col.c0);F(1066,385,72,7,col.c1);F(1068,360-lift,68,2,col.c2);
+  F(1072,361-lift,4,31+lift,'rgb(112,86,50)');F(1071,372,6,5,'rgb(172,142,72)');          // belt and buckle
+  F(1124,362-lift,14,16,'rgb(50,40,32)');F(1128,364-lift,3,12,col.c1);                       // collar and lapel
+  // near arm folded over the belly, cuff, hand
+  F(1106,371,24,10,col.c0);F(1106,377,24,4,col.c1);
+  F(1076,375,32,9,col.c0);F(1076,380,32,4,col.c1);F(1076,375,32,1.5,col.c2);
+  F(1079,375,3,9,'rgb(182,172,156)');
+  F(1064,375,15,9,col.skin);F(1064,381,15,3,col.skin1);F(1068,372,9,4,col.skin);F(1066,375,3,9,col.skin1);
+  // chin, neck, face under the hat brim
+  F(1136,368,13,12,col.skin);F(1136,376,13,4,col.skin1);F(1141,375,6,1.3,'rgb(81,58,47)');
+  // hat tipped over the eyes
+  F(1138,350-lift*.6,27,16,col.hat);F(1138,361-lift*.6,27,4.5,col.band);F(1141,350-lift*.6,21,2,'rgb(62,54,52)');
+  F(1130,364.5,44,5,col.brim);F(1128,367,10,3,col.brim);
+ };
+ // neon edges first (pink left, teal right), then the figure itself
+ for(const [dx,c] of [[-2.6,PINK],[2.6,TEAL]]){ctx.save();ctx.translate(dx,0);parts((x,y,w,h)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);});ctx.restore();}
+ parts((x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);});
+ ctx.save();ctx.globalAlpha=.25;ctx.fillStyle='rgb(0,0,0)';ctx.fillRect(962,391,218,3);ctx.restore(); // contact shadow on the cushion
+}
 function drawSofaPuppet(p){
+ if(p.lyingFlat){drawLyingFigure(p.breath);ctx.drawImage(O,980,402,215,40,980,402,215,40);return;}
  const s=p.s;
  const upper=()=>{ctx.save();ctx.translate(p.hx,p.hy);ctx.rotate(p.thU);if(p.breath){ctx.translate(0,-20*s);ctx.scale(1+.045*p.breath,1+.012*p.breath);ctx.translate(0,20*s);}ctx.drawImage(D,p.f*32,0,32,47,-16*s,-47*s,32*s,47*s);ctx.restore();};
  const lower=()=>{ctx.save();ctx.translate(p.hx,p.hy);ctx.rotate(p.thL);ctx.drawImage(D,p.f*32,47,32,33,-16*s,0,32*s,33*s*p.sl);ctx.restore();};
@@ -369,8 +399,10 @@ function drawSmoke(T,a){
 function drawPanel(T,z){
  if(T>10)return;
  // black dialogue panel stacked above the street; the camera scrolls down off it
- const g=ctx.createLinearGradient(0,-130,0,0);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');
- ctx.fillStyle='#000';ctx.fillRect(-1500,-3000,4000,2870);ctx.fillStyle=g;ctx.fillRect(-1500,-131,4000,131);
+ // black panel that dissolves into the night sky over ~600px: smoothstep stops, then the skyline shows through
+ const g=ctx.createLinearGradient(0,-620,0,40);
+ for(let i=0;i<=12;i++){const u=i/12,e=u*u*(3-2*u);g.addColorStop(u,`rgba(0,0,0,${(1-e).toFixed(3)})`);}
+ ctx.fillStyle='#000';ctx.fillRect(-1500,-3000,4000,2380);ctx.fillStyle=g;ctx.fillRect(-1500,-620,4000,660);
  const fs=(PORT?VW*.05:VH*.06)/z,cx=540,cy=-300,lh=fs*1.55;
  ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
  // frame
@@ -388,14 +420,14 @@ function drawPanel(T,z){
  ctx.restore();
 }
 function drawWindowGlow(T){
- if(T<17.0)return;const k=clamp(seg(T,19.4,22.0));if(k<=0)return;
+ if(T<17.0)return;const k=clamp(seg(T,20.4,23.0));if(k<=0)return;
  ctx.save();ctx.globalCompositeOperation='lighter';
  const pul=.75+.25*Math.sin(T*3.2),g=ctx.createRadialGradient(WIN[0],WIN[1],0,WIN[0],WIN[1],60);
  g.addColorStop(0,`rgba(255,190,110,${.55*k*pul})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(WIN[0]-60,WIN[1]-60,120,120);ctx.restore();
 }
 function drawStreet(T,cam){
  const [cx,cy,z]=cam, L=cx-VW/2/z;
- ctx.fillStyle='#160a24';ctx.fillRect(L-50,-900,VW/z+200,900+10);
+ ctx.fillStyle='#120820';ctx.fillRect(L-50,-900,VW/z+200,900+10);
  const sx=(L*.5)%540;
  for(let k=-1;k<=Math.ceil(VW/z/540)+1;k++)ctx.drawImage(FAR,L-sx+k*540,0);
  ctx.drawImage(NEAR,0,0);
@@ -491,7 +523,7 @@ function render(T){
  const sh=SHOTS.find(s=>T>=s.a&&T<s.b)||SHOTS[SHOTS.length-1], t=T-sh.a;
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,VW,VH);
  ctx.imageSmoothingEnabled=false;
- const B=BASEZ(), cam0=sh.rel?{...sh,cam:sh.cam.map(r=>[r[0],r[1]==='L'?VW/2/B:r[1],r[2],r[3],0])}:sh;
+ const B=BASEZ(), cam0=sh.rel?{...sh,cam:sh.cam.map(r=>[r[0],r[1]==='L'?VW/2/B:(r[1]==='L2'?VW/2/(B*2):r[1]),r[2],r[3],0])}:sh;
  let [cx,cy,z,roll]=camAt(cam0,T);
  if(sh.rel){
   z*=B;const W=sh.sc==='street'?1080:1440,hh=VH/2/z;
@@ -533,7 +565,7 @@ function render(T){
  let fade=0;
  fade=Math.max(fade,1-seg(T,0,.6));
  if(T>23.8&&T<25.0)fade=Math.max(fade,1-Math.abs(T-24.4)/.6);   // dip to black for the cut to the office
- if(T>=36.6)fade=Math.max(fade,seg(T,36.8,37.95));
+ if(T>=41)fade=Math.max(fade,seg(T,41.2,42.35));
   if(fade>0){ctx.fillStyle=`rgba(0,0,0,${clamp(fade)})`;ctx.fillRect(0,0,VW,VH);}
  // letterbox pulse on cuts: tiny white flash on lamp switch
  const L=lampState(T); if(T>LAMP_T&&T<LAMP_T+.15){ctx.fillStyle='rgba(255,220,160,.12)';ctx.fillRect(0,0,VW,VH);}
@@ -558,7 +590,7 @@ function audioInit(){
 function click(freq,len,vol,type='square'){if(!AC||muted)return;const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+len);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+len);}
 function audioTick(T,prev){
  if(!AC)return;
- rainG.gain.value=muted?0:(T<24.4?.16:.05)*clamp(1-seg(T,36.8,38));
+ rainG.gain.value=muted?0:(T<24.4?.16:.05)*clamp(1-seg(T,41.2,42.4));
  if(T<5.6&&typedAll(T)>typedAll(prev))click(1700+Math.random()*500,.012,.07);
 }
 /* ---------- player ---------- */
