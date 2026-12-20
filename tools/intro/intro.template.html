@@ -286,7 +286,7 @@ function drawLyingFigure(br){
   F(1130,364.5-hl,44,5,col.brim);F(1128,367-hl,10,3,col.brim);
  };
  // neon edges first (pink left, teal right), then the figure itself
- for(const [dx,c] of [[-2.6,PINK],[2.6,TEAL]]){ctx.save();ctx.translate(dx,0);parts((x,y,w,h)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);});ctx.restore();}
+ for(const [dx,dy,c] of [[-1.6,-1.2,PINK],[1.6,1.4,TEAL]]){ctx.save();ctx.globalAlpha=.8;ctx.translate(dx,dy);parts((x,y,w,h)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);});ctx.restore();}
  parts((x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);});
  ctx.save();ctx.globalAlpha=.25;ctx.fillStyle='rgb(0,0,0)';ctx.fillRect(962,391,218,3);ctx.restore(); // contact shadow on the cushion
 }
