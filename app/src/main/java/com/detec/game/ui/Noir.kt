@@ -81,6 +81,25 @@ object Noir {
         }
     }
 
+    private val collapsed = HashSet<String>()
+
+    /** A section heading that folds its content away when tapped. Remembers which are folded. */
+    fun collapsible(c: Context, title: String, content: View): View = with(c) {
+        val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        val arrow = text(c, "", 12f, CYAN, bold = true)
+        val head = section(c, title) as LinearLayout
+        head.addView(arrow, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(8) })
+        fun apply() {
+            val shut = title in collapsed
+            content.visibility = if (shut) View.GONE else View.VISIBLE
+            arrow.text = if (shut) "▸" else "▾"
+        }
+        apply()
+        head.setOnClickListener { if (!collapsed.remove(title)) collapsed.add(title); apply() }
+        box.addView(head); box.addView(content)
+        box
+    }
+
     fun card(c: Context): LinearLayout = with(c) {
         LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL

@@ -55,6 +55,8 @@ object DebugVars {
 
     /** Set from the Debug menu; the game lights a cigarette the next time he's standing still outside. */
     @Volatile var smokeRequest = false
+    /** Set by the room camera window: the game jumps straight into this room. */
+    @Volatile var roomRequest: String? = null
 
     // ---- Traffic ----
     val carsPerMin = float("cars_per_min", "Cars per minute", "Traffic", 5f, 0f, 40f, 1f)
