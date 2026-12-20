@@ -22,7 +22,7 @@ class MainActivity : Activity() {
         DebugVars.init(this)
 
         val root = FrameLayout(this)
-        val game = GameView(this)
+        val game = GameView(this, if (DebugVars.industrialStreet.value) "industrial" else "")
         root.addView(game)
 
         val tools = hbox().apply { gravity = Gravity.END }
