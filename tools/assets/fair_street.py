@@ -324,12 +324,12 @@ def fortune_tent(cv, x, w):
     ball(cv, cx, foot - 49, "#9a5cff", 5)
     cv.r(cx - 4, foot - 53, cx + 5, foot - 45, (200, 160, 255), 0.5, layer="emi")
     cv.light(cx, foot - 48, "#9a5cff", 70, 0.9)
-    v.text(cv, cx - 14, top - 4, "FATE", "#c890ff", 1) if False else v.text(cv, x + 5, top - 22, "FATE", "#c890ff", 1)
+    v.text(cv, cx - 8, foot - 62, "FATE", "#c890ff", 1)
 
 
 def funhouse(cv, x, w):
     """a tall painted facade, a giant clown face for an entrance."""
-    top = WT - 112
+    top = WT - 78
     foot = WT + 34
     cx = x + w // 2
     cv.r(x, top, x + w, foot, C("#2a1a4a") * 0.9)
@@ -467,10 +467,13 @@ def banner(cv, x0, x1, y, word, col):
     cv.light((x0 + x1) // 2, y + 8, col, 60, 0.4)
 
 
-def string_lights(cv, x0, x1, y_top, sag, step=4, phase=0):
+def string_lights(cv, x0, x1, y_top, sag, step=4, phase=0, mask=None):
+    """a sagging wire of bulbs; hidden where a booth stands in front of it (mask)."""
     for xx in range(x0, x1, 1):
         t = (xx - x0) / (x1 - x0)
         y = int(y_top + sag * 4 * t * (1 - t))
+        if mask is not None and mask[max(0, y - 1):y + 3, xx].any():
+            continue
         cv.p(xx, y, (14, 14, 18))
         if (xx - x0) % step == 0:
             bulb(cv, xx, y + 1, BULBS[((xx - x0) // step + phase) % 5], glow=18 if (xx - x0) % (step * 6) == 0 else 0)
@@ -505,6 +508,7 @@ def render(seed):
         cv.p(rng.integers(0, WORLD_W), rng.integers(WT + 2, CT - 2), BULBS[rng.integers(0, 5)], 0.7)
     for mx in cfg["manholes"]:
         v.manhole(cv, mx, 584, P["road"])
+    bg_occ = cv.occ.copy()
     # stalls along the pavement: different heights, roofs and goods
     stalls = [(14, 56, "popcorn", "#e8d060", "CORN"), (86, 54, "cotton", "#ff7ac0", "SWEET"), (156, 58, "rings", "#2ae0ff", "RINGS"),
               (296, 58, "bears", "#ff5a2a", "TOYS"), (366, 56, "target", "#9a5cff", "SHOOT"),
@@ -521,26 +525,24 @@ def render(seed):
     crates_and_cables(cv, rng, 740)
     bench(cv, 396)
     bench(cv, 1020)
-    # balloons tied to stalls and drifting up into the haze
-    balloon_bunch(cv, 70, WT - 78, ["#ff2aa0", "#2ae0ff", "#ffe02a", "#ff2aa0"], 40)
-    balloon_bunch(cv, 322, WT - 70, ["#9a5cff", "#ff5a2a", "#2ae0ff"], 34)
-    balloon_bunch(cv, 745, WT - 64, ["#ffe02a", "#ff2aa0", "#9a5cff", "#2ae0ff", "#ff5a2a"], 44)
-    balloon_bunch(cv, 960, WT - 120, ["#ff2aa0", "#ffe02a", "#2ae0ff"], 60)
-    before = np.concatenate([cv.alb, cv.emi], axis=2).copy()
-    lamps = [128, 262, 722, 1062]
+    lamps = [262, 361, 734, 1062]
+    pls = [20, 262, 361, 734, 1062]
+    banner(cv, 270, 350, WT - 100, "GRAND FAIR", "#ff2aa0")
     for lx in lamps:
         m.street_lamp(cv, lx, P, cfg)
-    # string lights across the strip, between poles
-    pls = [20, 240, 440, 640, 860, 1070]
-    for px in pls:
+    for px in (20,):
         pole(cv, px, WT - 70)
-    banner(cv, 252, 432, WT - 100, "GRAND FAIR", "#ff2aa0")
+    fg = cv.occ & ~bg_occ                      # everything standing in front of the fair
+    fg[:WT - 105] = False                      # (the wires sit above the booths, so only tall ones hide them)
     for k in range(len(pls) - 1):
-        string_lights(cv, pls[k], pls[k + 1], WT - 66, 22, 4, k)
-        string_lights(cv, pls[k], pls[k + 1], WT - 50, 26, 5, k + 2)
+        string_lights(cv, pls[k], pls[k + 1], WT - 66, 14, 4, k, fg)
+        string_lights(cv, pls[k], pls[k + 1], WT - 52, 16, 5, k + 2, fg)
+    # balloons tied to stalls and drifting up into the haze (in clear gaps only)
+    balloon_bunch(cv, 34, WT - 74, ["#ff2aa0", "#2ae0ff", "#ffe02a", "#ff2aa0"], 40)
+    balloon_bunch(cv, 988, WT - 112, ["#ff2aa0", "#ffe02a", "#2ae0ff"], 56)
     # a varied crowd: couples, a smoker, hats, kids on shoulders, one with balloons
-    people = [(300, "stand", 38), (330, "hat", 40), (420, "stand", 36), (470, "smoke", 40), (532, "stand", 34), (548, "stand", 22),
-              (660, "hat", 41), (700, "stand", 37), (210, "stand", 36), (738, "stand", 22), (905, "hat", 40), (880, "stand", 36),
+    people = [(300, "stand", 38), (330, "hat", 40), (420, "stand", 36), (470, "smoke", 40), (532, "stand", 34),
+              (660, "hat", 41), (700, "stand", 37), (210, "stand", 36), (741, "stand", 22), (905, "hat", 40), (880, "stand", 36),
               (130, "stand", 38), (1000, "stand", 39), (1040, "hat", 38)]
     for k, (px, kind, hh) in enumerate(people):
         try:
@@ -548,7 +550,7 @@ def render(seed):
                      tint=(int(rng.integers(14, 40)), 12, int(rng.integers(20, 44))), rim=C(BULBS[k % 5]))
         except Exception:
             v.person(cv, px, CT - 14, "stand", height=hh, tint=(20, 12, 28), rim=C(BULBS[k % 5]))
-    balloon_bunch(cv, 543, CT - 70, ["#ff2aa0", "#ffe02a"], 36)      # the kid holds them
+    balloon_bunch(cv, 741, CT - 66, ["#ffe02a", "#ff2aa0", "#2ae0ff"], 30)      # the kid holds them
     for _ in range(40):                                              # dropped tickets, popcorn, confetti
         cv.p(rng.integers(0, WORLD_W), rng.integers(WT + 8, CT - 1), (230, 220, 200), 0.8)
     img = m.compose(cv, cfg, P)
