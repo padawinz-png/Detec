@@ -249,10 +249,231 @@ def stall(cv, rng, x, w, kind, accent, word, lit="#ffc070"):
         v.person(cv, x + w // 2, top + 46, "stand", height=18, clip=(x + 8, top + 28, x + w - 8, top + 46), tint=(18, 14, 22), rim=C("#ffc070"))
 
 
-def string_lights(cv, x0, x1, y_top, sag, step=4, phase=0):
+# ------------------------------------------------------------------ more booths and rides
+def ball(cv, bx, by, col, r=4):
+    for dy in range(-r - 1, r + 2):
+        for dx in range(-r, r + 1):
+            if dx * dx / (r * r) + dy * dy / ((r + 1) ** 2) <= 1:
+                cv.p(bx + dx, by + dy, C(col) * (1.1 if dx < 1 and dy < 1 else 0.7))
+    cv.p(bx - 1, by - 2, (255, 255, 255), 0.5)
+
+
+def balloon_bunch(cv, x, y, cols, rise=40):
+    """balloons tied together, strings meeting at (x, y + rise)."""
+    for k, col in enumerate(cols):
+        bx = x + (k - len(cols) // 2) * 6 + (k % 2) * 2
+        by = y + (k % 3) * 5
+        v.line(cv, bx, by + 5, x, y + rise, (170, 170, 190), occ=False)
+        ball(cv, bx, by, col)
+        cv.occ[by - 5:by + 6, bx - 4:bx + 5] = True
+    cv.light(x, y, cols[0], 26, 0.2)
+
+
+def popcorn_cart(cv, rng, x):
+    """a little wheeled cart: glass box of popcorn under a striped umbrella."""
+    foot = WT + 36
+    cv.r(x - 18, foot - 24, x + 19, foot - 8, C("#a02a1e") * 0.8)
+    cv.r(x - 18, foot - 24, x + 19, foot - 22, C("#e84a3a"))
+    cv.r(x - 15, foot - 46, x + 16, foot - 24, (200, 220, 230), 0.25)
+    cv.r(x - 15, foot - 46, x + 16, foot - 24, (255, 235, 180), 0.35, layer="emi")
+    for _ in range(40):
+        cv.p(x + rng.integers(-14, 16), foot - 25 - rng.integers(0, 10), (255, 245, 205))
+    for wx in (x - 11, x + 12):                                  # wheels
+        for dy in range(-5, 6):
+            for dx in range(-5, 6):
+                if 12 <= dx * dx + dy * dy <= 30:
+                    cv.p(wx + dx, foot - 4 + dy, (16, 16, 20))
+    v.line(cv, x - 21, foot - 20, x - 30, foot - 18, IRON)       # handle
+    cv.r(x, foot - 70, x + 1, foot - 46, IRON)                   # umbrella
+    for xx in range(x - 26, x + 27):
+        t = abs(xx - x) / 26
+        y = int(foot - 76 + 16 * t * t)
+        cv.r(xx, y, xx + 1, y + 5, C("#ff2aa0" if ((xx - x + 26) // 7) % 2 else "#f0e0c8") * (0.85 if xx < x else 0.6))
+    for xx in range(x - 24, x + 25, 8):
+        bulb(cv, xx, foot - 70 + int(16 * ((xx - x) / 26) ** 2) + 6, BULBS[(xx // 8) % 3])
+    cv.occ[foot - 78:foot, x - 30:x + 28] = True
+    cv.light(x, foot - 36, "#ffd890", 50, 0.5)
+
+
+def fortune_tent(cv, x, w):
+    """a small dark-purple tent: crescent moon, stars, a glowing crystal ball."""
+    top = WT - 34
+    foot = WT + 34
+    cx = x + w // 2
+    for yy in range(top, foot):
+        t = (yy - top) / (foot - top)
+        half = (w / 2) * (0.25 + 0.75 * min(1, t * 2.2))
+        for xx in range(int(cx - half), int(cx + half) + 1):
+            cv.p(xx, yy, C("#3a1a5a") * (0.55 + 0.25 * ((xx - cx) / max(1, half) < 0)))
+    cv.occ[top - 12:foot, x - 4:x + w + 4] = True
+    cv.r(cx, top - 12, cx + 1, top, IRON)
+    cv.r(cx + 1, top - 12, cx + 8, top - 8, C("#ffe02a") * 0.8)       # pennant
+    for i in range(0, 14):                                          # crescent moon on the front
+        for j in range(-8, 9):
+            d1 = (i - 6) ** 2 + j * j
+            d2 = (i - 3) ** 2 + j * j
+            if d1 <= 49 and d2 > 36:
+                cv.p(cx - 14 + i, top + 20 + j, C("#ffe02a") * 0.9, layer="emi")
+    for sx, sy in ((cx + 8, top + 14), (cx + 16, top + 24), (cx + 4, top + 30), (cx - 20, top + 36)):
+        cv.r(sx - 1, sy, sx + 2, sy + 1, (255, 230, 140), layer="emi")
+        cv.r(sx, sy - 1, sx + 1, sy + 2, (255, 230, 140), layer="emi")
+    cv.r(cx - 12, foot - 30, cx + 13, foot, (10, 6, 16))               # doorway with curtain
+    for k in range(-11, 13, 4):
+        cv.r(cx + k, foot - 30, cx + k + 2, foot, C("#7a1a3a") * (0.6 + 0.2 * ((k // 4) % 2)))
+    cv.r(cx - 7, foot - 44, cx + 8, foot - 41, (90, 60, 20))             # table + crystal ball
+    ball(cv, cx, foot - 49, "#9a5cff", 5)
+    cv.r(cx - 4, foot - 53, cx + 5, foot - 45, (200, 160, 255), 0.5, layer="emi")
+    cv.light(cx, foot - 48, "#9a5cff", 70, 0.9)
+    v.text(cv, cx - 8, foot - 62, "FATE", "#c890ff", 1)
+
+
+def funhouse(cv, x, w):
+    """a tall painted facade, a giant clown face for an entrance."""
+    top = WT - 78
+    foot = WT + 34
+    cx = x + w // 2
+    cv.r(x, top, x + w, foot, C("#2a1a4a") * 0.9)
+    for xx in range(x, x + w, 9):                                      # painted stripes
+        cv.r(xx, top, xx + 4, foot, C("#ff2aa0") * 0.28)
+    cv.r(x - 3, top - 4, x + w + 3, top + 4, C("#ffe02a") * 0.7)
+    for k in range(0, w, 7):
+        cv.r(x + k, top - 8 - (k // 7 % 2) * 4, x + k + 5, top - 4, C("#ffe02a") * 0.7)   # crenellated top
+    cv.occ[top - 12:foot, x - 4:x + w + 4] = True
+    fy = top + 34                                                       # the face
+    for dy in range(-24, 26):
+        for dx in range(-26, 27):
+            if (dx / 26) ** 2 + (dy / 25) ** 2 <= 1:
+                cv.p(cx + dx, fy + dy, (225, 215, 205) * np.array([1, 1, 1.0]) * (0.95 if dx < 8 else 0.7))
+    for ex in (-11, 11):                                                # eyes
+        for dy in range(-6, 7):
+            for dx in range(-7, 8):
+                if (dx / 7) ** 2 + (dy / 6) ** 2 <= 1:
+                    cv.p(cx + ex + dx, fy - 6 + dy, C("#2ae0ff") * 0.9, layer="emi")
+        cv.r(cx + ex - 1, fy - 8, cx + ex + 2, fy - 4, (10, 10, 20))
+    ball(cv, cx, fy + 2, "#ff2a2a", 4)                                  # nose
+    for dx in range(-17, 18):                                           # grin: dark mouth, red lips, bulb teeth
+        yy = fy + 10 + int(8 * (dx / 17) ** 2 * -1) + 6
+        cv.r(cx + dx, yy, cx + dx + 1, yy + 5, (14, 8, 16))
+        cv.p(cx + dx, yy - 1, C("#c02a2a"))
+        if dx % 3 == 0:
+            bulb(cv, cx + dx, yy + 2, "#ffe0a0")
+    for tx in range(-24, 25, 6):                                       # hair frill
+        ball(cv, cx + tx, fy - 24 + abs(tx) // 6, ["#ff2aa0", "#2ae0ff", "#ffe02a"][(tx // 6) % 3], 3)
+    cv.r(cx - 8, foot - 22, cx + 9, foot, (10, 6, 14))
+    cv.r(cx - 6, foot - 20, cx + 7, foot, (255, 200, 120), 0.3, layer="emi")
+    v.text(cv, cx - 6, top + 4, "FUN", "#ffe02a", 1)
+    cv.light(cx, fy, "#2ae0ff", 90, 0.6)
+    cv.light(cx, fy + 20, "#ff2aa0", 90, 0.5)
+
+
+def strongman(cv, x):
+    """a high-striker: a tall scale of bulbs, the bell at the top."""
+    foot = WT + 34
+    top = WT - 96
+    cv.r(x - 9, foot - 8, x + 10, foot, (50, 30, 20))
+    cv.r(x - 3, top, x + 4, foot - 8, (30, 22, 34))
+    cv.r(x - 1, top, x + 1, foot - 8, (14, 10, 18))
+    n = (foot - 8 - top) // 6
+    for k in range(n):
+        lit = k > n * 0.45
+        yy = foot - 12 - k * 6
+        cv.r(x - 2, yy, x + 3, yy + 3, BULBS[k % 5] if lit else (40, 36, 44))
+        if lit:
+            cv.p(x, yy + 1, C(BULBS[k % 5]) * 1.4, layer="emi")
+    for k in range(0, n, 3):
+        v.text(cv, x + 6, foot - 14 - k * 6, str((k // 3 + 1) * 10 % 100 or 100)[:2] if False else "1", (200, 190, 160)) if False else None
+    ball(cv, x, top - 4, "#ffe02a", 4)                                   # bell
+    cv.occ[top - 10:foot, x - 11:x + 12] = True
+    cv.light(x, top + 40, "#ffe02a", 60, 0.5)
+    cv.light(x, top + 10, "#ff2aa0", 40, 0.4)
+    # the mallet leaning on the base
+    v.line(cv, x + 12, foot - 2, x + 18, foot - 24, (110, 70, 40), occ=False)
+    cv.r(x + 14, foot - 28, x + 24, foot - 21, (120, 80, 40))
+
+
+def duck_pond(cv, rng, x, w):
+    """a low blue trough of floating ducks under a bunting canopy."""
+    foot = WT + 34
+    cv.r(x, foot - 12, x + w, foot, C("#2a5a8a") * 0.9)
+    cv.r(x, foot - 12, x + w, foot - 10, C("#4a8ab8"))
+    cv.r(x + 2, foot - 10, x + w - 2, foot - 2, C("#2ae0ff") * 0.5, 0.4, layer="emi")
+    for k in range(5):
+        dx_ = x + 6 + k * ((w - 14) // 4)
+        cv.r(dx_ - 3, foot - 15, dx_ + 4, foot - 11, (255, 220, 40))
+        cv.r(dx_ + 2, foot - 18, dx_ + 5, foot - 14, (255, 220, 40))
+        cv.p(dx_ + 5, foot - 16, (255, 120, 20))
+    for pxx in (x + 1, x + w - 2):
+        cv.r(pxx, foot - 62, pxx + 2, foot - 12, IRON)
+    for xx in range(x, x + w):                                         # bunting flags between the posts
+        yy = foot - 60 + int(5 * math.sin((xx - x) / w * math.pi))
+        cv.r(xx, yy, xx + 1, yy + 1, (14, 14, 18))
+        if (xx - x) % 6 < 4:
+            col = BULBS[((xx - x) // 6) % 5]
+            cv.r(xx, yy + 1, xx + 1, yy + 6 - ((xx - x) % 6), C(col) * 0.8)
+    cv.occ[foot - 64:foot, x - 3:x + w + 3] = True
+    cv.r(x + 5, foot - 80, x + w - 5, foot - 68, (14, 10, 20))
+    v.text(cv, x + 8, foot - 78, "DUCKS", "#2ae0ff", 1)
+    cv.light(x + w // 2, foot - 20, "#2ae0ff", 50, 0.5)
+
+
+def lemonade(cv, x, w):
+    foot = WT + 34
+    top = WT - 4
+    cv.r(x, top, x + w, foot, C("#e8d030") * 0.5)
+    cv.r(x + 3, top + 10, x + w - 3, foot - 12, (255, 240, 150), 0.5, layer="emi")
+    cv.r(x - 2, foot - 12, x + w + 2, foot, C("#e8d030") * 0.35)
+    cv.r(x - 2, foot - 12, x + w + 2, foot - 10, C("#ffe860"))
+    for xx in range(x - 3, x + w + 3):
+        cv.r(xx, top - 6, xx + 1, top + 2, C("#f0e0c8" if ((xx - x) // 5) % 2 else "#ffe02a") * (0.8 if xx < x + w / 2 else 0.55))
+    for yy in range(-6, 7):                                             # giant lemon on top
+        for xx in range(-11, 12):
+            if (xx / 11) ** 2 + (yy / 6) ** 2 <= 1:
+                cv.p(x + w // 2 + xx, top - 14 + yy, C("#ffe02a") * (1.0 if yy < 1 else 0.7))
+    cv.r(x + w // 2 + 8, top - 22, x + w // 2 + 13, top - 18, C("#4aa84a"))
+    cv.occ[top - 22:foot, x - 4:x + w + 4] = True
+    cv.light(x + w // 2, top + 22, "#ffe860", 40, 0.5)
+
+
+def crates_and_cables(cv, rng, x):
+    """back-of-house clutter on the pavement: a generator with an orange lamp, crates, a cable run."""
+    y = CT - 6
+    cv.r(x, y - 16, x + 22, y, (36, 40, 36)); cv.r(x, y - 16, x + 22, y - 14, (74, 80, 72))
+    cv.r(x + 14, y - 12, x + 20, y - 4, (255, 120, 30), layer="emi")
+    cv.occ[y - 16:y, x:x + 22] = True
+    for k, (cx_, cy_) in enumerate(((x + 26, y), (x + 40, y), (x + 33, y - 12))):
+        cv.r(cx_, cy_ - 12, cx_ + 12, cy_, (90, 62, 38)); cv.r(cx_, cy_ - 12, cx_ + 12, cy_ - 10, (130, 94, 58))
+        cv.r(cx_ + 5, cy_ - 12, cx_ + 7, cy_, (60, 40, 26))
+        cv.occ[cy_ - 12:cy_, cx_:cx_ + 12] = True
+    cv.light(x + 16, y - 6, "#ff7820", 40, 0.6)
+
+
+def bench(cv, x):
+    y = CT - 8
+    cv.r(x, y - 14, x + 34, y - 12, (60, 40, 30))
+    cv.r(x, y - 8, x + 34, y - 6, (80, 54, 38))
+    cv.r(x + 3, y - 6, x + 5, y, IRON); cv.r(x + 29, y - 6, x + 31, y, IRON)
+    cv.occ[y - 14:y, x:x + 34] = True
+
+
+def banner(cv, x0, x1, y, word, col):
+    """a cloth banner hung between two poles."""
+    cv.r(x0, y, x1, y + 14, C("#2a1a4a") * 0.9)
+    cv.r(x0, y, x1, y + 1, C(col) * 0.9)
+    cv.r(x0, y + 13, x1, y + 14, C(col) * 0.9)
+    for xx in range(x0, x1, 7):
+        cv.r(xx, y + 14, xx + 4, y + 18 - (xx // 7 % 2) * 2, C(col) * 0.6)
+    v.text(cv, (x0 + x1) // 2 - len(word) * 4, y + 2, word, col, 2)
+    cv.occ[y:y + 18, x0:x1] = True
+    cv.light((x0 + x1) // 2, y + 8, col, 60, 0.4)
+
+
+def string_lights(cv, x0, x1, y_top, sag, step=4, phase=0, mask=None):
+    """a sagging wire of bulbs; hidden where a booth stands in front of it (mask)."""
     for xx in range(x0, x1, 1):
         t = (xx - x0) / (x1 - x0)
         y = int(y_top + sag * 4 * t * (1 - t))
+        if mask is not None and mask[max(0, y - 1):y + 3, xx].any():
+            continue
         cv.p(xx, y, (14, 14, 18))
         if (xx - x0) % step == 0:
             bulb(cv, xx, y + 1, BULBS[((xx - x0) // step + phase) % 5], glow=18 if (xx - x0) % (step * 6) == 0 else 0)
@@ -265,6 +486,7 @@ def pole(cv, x, top):
 
 
 def render(seed):
+    v.SHOW_PEOPLE = True
     g.set_width(WORLD_W + 200)
     rng = np.random.default_rng(seed)
     cv = m.Canvas(rng)
@@ -286,31 +508,51 @@ def render(seed):
         cv.p(rng.integers(0, WORLD_W), rng.integers(WT + 2, CT - 2), BULBS[rng.integers(0, 5)], 0.7)
     for mx in cfg["manholes"]:
         v.manhole(cv, mx, 584, P["road"])
-    # stalls along the pavement
+    bg_occ = cv.occ.copy()
+    # stalls along the pavement: different heights, roofs and goods
     stalls = [(14, 56, "popcorn", "#e8d060", "CORN"), (86, 54, "cotton", "#ff7ac0", "SWEET"), (156, 58, "rings", "#2ae0ff", "RINGS"),
               (296, 58, "bears", "#ff5a2a", "TOYS"), (366, 56, "target", "#9a5cff", "SHOOT"),
-              (770, 60, "ticket", "#ffe02a", "TICKETS"), (844, 56, "hotdog", "#ff5a2a", "HOT"),
-              (914, 54, "balloons", "#2ae0ff", "POP"), (984, 58, "bears", "#ff2aa0", "WIN")]
+              (770, 60, "ticket", "#ffe02a", "TICKETS"), (844, 56, "hotdog", "#ff5a2a", "HOT")]
     for (x, w, kind, col, word) in stalls:
         stall(cv, rng, x, w, kind, col, word)
-    before = np.concatenate([cv.alb, cv.emi], axis=2).copy()
-    lamps = [128, 262, 700, 1062]
+    strongman(cv, 450)
+    fortune_tent(cv, 488, 70)
+    funhouse(cv, 572, 92)
+    lemonade(cv, 672, 40)
+    popcorn_cart(cv, rng, 930)
+    duck_pond(cv, rng, 976, 70)
+    crates_and_cables(cv, rng, 236)
+    crates_and_cables(cv, rng, 740)
+    bench(cv, 396)
+    bench(cv, 1020)
+    lamps = [262, 361, 734, 1062]
+    pls = [20, 262, 361, 734, 1062]
+    banner(cv, 270, 350, WT - 100, "GRAND FAIR", "#ff2aa0")
     for lx in lamps:
         m.street_lamp(cv, lx, P, cfg)
-    for px in (40, 420, 640, 740):
-        pass
-    # string lights across the strip, between poles
-    pls = [20, 240, 440, 640, 860, 1070]
-    for px in pls:
+    for px in (20,):
         pole(cv, px, WT - 70)
+    fg = cv.occ & ~bg_occ                      # everything standing in front of the fair
+    fg[:WT - 105] = False                      # (the wires sit above the booths, so only tall ones hide them)
     for k in range(len(pls) - 1):
-        string_lights(cv, pls[k], pls[k + 1], WT - 66, 22, 4, k)
-        string_lights(cv, pls[k], pls[k + 1], WT - 50, 26, 5, k + 2)
-    # a crowd on the pavement, backlit
-    for k, (px, kind) in enumerate([(300, "stand"), (332, "stand"), (480, "stand"), (505, "stand"), (610, "stand"), (655, "stand"),
-                                     (130, "stand"), (738, "stand"), (905, "stand")]):
-        v.person(cv, px, CT - 16 + int(rng.integers(-8, 6)), "stand", height=int(rng.integers(34, 40)),
-                 tint=(int(rng.integers(14, 36)), 12, int(rng.integers(20, 40))), rim=C(BULBS[k % 3]))
+        string_lights(cv, pls[k], pls[k + 1], WT - 66, 14, 4, k, fg)
+        string_lights(cv, pls[k], pls[k + 1], WT - 52, 16, 5, k + 2, fg)
+    # balloons tied to stalls and drifting up into the haze (in clear gaps only)
+    balloon_bunch(cv, 34, WT - 74, ["#ff2aa0", "#2ae0ff", "#ffe02a", "#ff2aa0"], 40)
+    balloon_bunch(cv, 988, WT - 112, ["#ff2aa0", "#ffe02a", "#2ae0ff"], 56)
+    # a varied crowd: couples, a smoker, hats, kids on shoulders, one with balloons
+    people = [(300, "stand", 38), (330, "hat", 40), (420, "stand", 36), (470, "smoke", 40), (532, "stand", 34),
+              (660, "hat", 41), (700, "stand", 37), (210, "stand", 36), (741, "stand", 22), (905, "hat", 40), (880, "stand", 36),
+              (130, "stand", 38), (1000, "stand", 39), (1040, "hat", 38)]
+    for k, (px, kind, hh) in enumerate(people):
+        try:
+            v.person(cv, px, CT - 14 + int(rng.integers(-8, 6)), kind, height=hh,
+                     tint=(int(rng.integers(14, 40)), 12, int(rng.integers(20, 44))), rim=C(BULBS[k % 5]))
+        except Exception:
+            v.person(cv, px, CT - 14, "stand", height=hh, tint=(20, 12, 28), rim=C(BULBS[k % 5]))
+    balloon_bunch(cv, 741, CT - 66, ["#ffe02a", "#ff2aa0", "#2ae0ff"], 30)      # the kid holds them
+    for _ in range(40):                                              # dropped tickets, popcorn, confetti
+        cv.p(rng.integers(0, WORLD_W), rng.integers(WT + 8, CT - 1), (230, 220, 200), 0.8)
     img = m.compose(cv, cfg, P)
     img = m.post(img, cfg, P, rng)
     return img[:, :WORLD_W]
